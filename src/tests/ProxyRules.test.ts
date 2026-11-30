@@ -147,7 +147,7 @@ describe('ProxyRules.findMatchedUrlInRules domain anchoring', () => {
   });
 });
 
-describe('ProxyRules.findMatchedUrlInRulesInfo', () => {
+describe('ProxyRules rule order of findMatchedUrlInRulesInfo and its AlwaysEnabled version', () => {
   const makeRule = (search: string, whiteList: boolean): ProxyRule => {
     const rule = new ProxyRule();
     rule.enabled = true;
@@ -172,17 +172,17 @@ describe('ProxyRules.findMatchedUrlInRulesInfo', () => {
     WhitelistSubscriptionRules: [],
   } as any;
 
-  it('should prefer the bypass rule by default (SmartRules order)', () => {
+  it('findMatchedUrlInRulesInfo should prefer the bypass rule', () => {
     const result = ProxyRules.findMatchedUrlInRulesInfo('https://example.com/', compiledRules);
     expect(result.compiledRule.whiteList).toBe(true);
   });
 
-  it('should prefer the proxy rule when proxyRulesFirst is set (AlwaysEnabled order)', () => {
-    const result = ProxyRules.findMatchedUrlInRulesInfo('https://example.com/', compiledRules, true);
+  it('findMatchedUrlInRulesInfoForAlwaysEnabled should prefer the proxy rule', () => {
+    const result = ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled('https://example.com/', compiledRules);
     expect(result.compiledRule.whiteList).toBe(false);
   });
 
-  it('should still find the bypass rule when no proxy rule matches', () => {
+  it('findMatchedUrlInRulesInfoForAlwaysEnabled should still find the bypass rule when no proxy rule matches', () => {
     const otherCompiled = ProxyRules.compileRules(mockProfile, [
       makeRule('other.com', true),
     ]);
@@ -191,7 +191,7 @@ describe('ProxyRules.findMatchedUrlInRulesInfo', () => {
       WhitelistRules: otherCompiled.compiledWhiteList,
     };
 
-    const result = ProxyRules.findMatchedUrlInRulesInfo('https://sub.other.com/', otherRules, true);
+    const result = ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled('https://sub.other.com/', otherRules);
     expect(result.compiledRule.whiteList).toBe(true);
   });
 });

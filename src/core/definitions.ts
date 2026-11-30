@@ -1076,22 +1076,6 @@ export enum CompiledProxyRulesMatchedSource {
 	SubscriptionRules
 }
 
-/** Rule lists checked in this order: user whitelist, user proxy, subscription whitelist, subscription proxy */
-export const compiledRulesWhitelistFirstOrder: readonly CompiledProxyRulesMatchedSource[] = [
-	CompiledProxyRulesMatchedSource.WhitelistRules,
-	CompiledProxyRulesMatchedSource.Rules,
-	CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules,
-	CompiledProxyRulesMatchedSource.SubscriptionRules,
-];
-
-/** Rule lists checked in this order: user proxy, user whitelist, subscription proxy, subscription whitelist */
-export const compiledRulesProxyFirstOrder: readonly CompiledProxyRulesMatchedSource[] = [
-	CompiledProxyRulesMatchedSource.Rules,
-	CompiledProxyRulesMatchedSource.WhitelistRules,
-	CompiledProxyRulesMatchedSource.SubscriptionRules,
-	CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules,
-];
-
 export enum SpecialRequestApplyProxyMode {
 	NoProxy,
 	CurrentProxy,

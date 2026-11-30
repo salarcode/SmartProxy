@@ -170,8 +170,9 @@ export class TabManager {
 		let activeSmartProfile = settingsActive.activeProfile;
 
 		// use the same rule order as the proxy engine, so the tab gets the same result as its main request
-		let proxyRulesFirst = activeSmartProfile.profileType == SmartProfileType.AlwaysEnabledBypassRules;
-		let testResult = ProxyRules.findMatchedUrlInRulesInfo(newRequestUrl, activeSmartProfile.compiledRules, proxyRulesFirst);
+		let testResult = activeSmartProfile.profileType == SmartProfileType.AlwaysEnabledBypassRules
+			? ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled(newRequestUrl, activeSmartProfile.compiledRules)
+			: ProxyRules.findMatchedUrlInRulesInfo(newRequestUrl, activeSmartProfile.compiledRules);
 		if (testResult != null) {
 
 			let matchedRule = testResult.compiledRule;
