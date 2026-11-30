@@ -16,6 +16,7 @@
  */
 import { Debug } from "../lib/Debug";
 import { ProxyRuleType, CompiledProxyRule, ProxyRule, CompiledProxyRuleType, SubscriptionProxyRule, CompiledProxyRuleSource, CompiledProxyRulesInfo, CompiledProxyRulesMatchedSource, ProxyRuleSpecialProxyServer, SmartProfileBase } from "./definitions";
+import { compiledRulesProxyFirstOrder, compiledRulesWhitelistFirstOrder } from "./definitions";
 import { Utils } from "../lib/Utils";
 import { SettingsOperation } from "./SettingsOperation";
 import { api } from "../lib/environment";
@@ -230,44 +231,56 @@ export class ProxyRules {
 		return ProxyRules.findMatchedUrlInRulesInfo(url, compiledRules);
 	}
 
-	public static findMatchedUrlInRulesInfo(searchUrl: string, compiledRules: CompiledProxyRulesInfo): {
-		compiledRule: CompiledProxyRule,
-		matchedRuleSource: CompiledProxyRulesMatchedSource
-	} | null {
-		// user whitelist rules (skip proxy)
-		let userWhitelistMatchedRule = ProxyRules.findMatchedUrlInRules(searchUrl, compiledRules.WhitelistRules)
-		if (userWhitelistMatchedRule) {
-			return {
-				compiledRule: userWhitelistMatchedRule,
-				matchedRuleSource: CompiledProxyRulesMatchedSource.WhitelistRules
-			};
-		}
+	/** Returns the rules list that the source refers to */
+	private static getRulesOfSource(
+		compiledRules: CompiledProxyRulesInfo,
+		source: CompiledProxyRulesMatchedSource): CompiledProxyRule[] {
 
-		// user proxy rules (apply proxy)
-		let userMatchedRule = ProxyRules.findMatchedUrlInRules(searchUrl, compiledRules.Rules);
-		if (userMatchedRule) {
-			return {
-				compiledRule: userMatchedRule,
-				matchedRuleSource: CompiledProxyRulesMatchedSource.Rules
-			};
-		}
+		switch (source) {
+			case CompiledProxyRulesMatchedSource.WhitelistRules:
+				return compiledRules.WhitelistRules;
 
-		// subscription whitelist rules (skip proxy)
-		let subWhitelistMatchedRule = ProxyRules.findMatchedUrlInRules(searchUrl, compiledRules.WhitelistSubscriptionRules)
-		if (subWhitelistMatchedRule) {
-			return {
-				compiledRule: subWhitelistMatchedRule,
-				matchedRuleSource: CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules
-			};
-		}
+			case CompiledProxyRulesMatchedSource.Rules:
+				return compiledRules.Rules;
 
-		// subscription proxy rules (apply proxy)
-		let subMatchedRule = ProxyRules.findMatchedUrlInRules(searchUrl, compiledRules.SubscriptionRules);
-		if (subMatchedRule) {
-			return {
-				compiledRule: subMatchedRule,
-				matchedRuleSource: CompiledProxyRulesMatchedSource.SubscriptionRules
-			};
+			case CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules:
+				return compiledRules.WhitelistSubscriptionRules;
+
+			case CompiledProxyRulesMatchedSource.SubscriptionRules:
+				return compiledRules.SubscriptionRules;
+
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * Finds the rule that decides the url.
+	 * @param proxyRulesFirst When true, proxy rules are checked before whitelist rules.
+	 * This is the order of the AlwaysEnabled profile, where proxy rules force the proxy and override any bypass.
+	 */
+	public static findMatchedUrlInRulesInfo(
+		searchUrl: string,
+		compiledRules: CompiledProxyRulesInfo,
+		proxyRulesFirst: boolean = false): {
+			compiledRule: CompiledProxyRule,
+			matchedRuleSource: CompiledProxyRulesMatchedSource
+		} | null {
+
+		let rulesOrder = proxyRulesFirst
+			? compiledRulesProxyFirstOrder
+			: compiledRulesWhitelistFirstOrder;
+
+		for (const source of rulesOrder) {
+			let rules = ProxyRules.getRulesOfSource(compiledRules, source);
+
+			let matchedRule = ProxyRules.findMatchedUrlInRules(searchUrl, rules);
+			if (matchedRule) {
+				return {
+					compiledRule: matchedRule,
+					matchedRuleSource: source
+				};
+			}
 		}
 
 		return null;

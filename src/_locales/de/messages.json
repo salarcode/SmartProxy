@@ -174,6 +174,9 @@
 	"proxyableGridCol_RuleStatus_ProxyPerOrigin": {
 		"message": "Vom übergeordneten Tab"
 	},
+	"proxyableGridCol_RuleStatus_BypassPerOrigin": {
+		"message": "Umgangen vom übergeordneten Tab"
+	},
 	"proxyableGridCol_RuleStatus_MatchedRule": {
 		"message": "Übereinstimmung"
 	},
@@ -240,11 +243,20 @@
 	"settingsGeneralProxyPerOriginDisabled": {
 		"message": "Proxy pro Tab/Origin deaktiviert"
 	},
+	"settingsGeneralBypassPerOrigin": {
+		"message": "Umgehung pro Tab/Origin aktivieren"
+	},
+	"settingsGeneralBypassPerOriginDesc": {
+		"message": "Wenn eine Umgehungsregel auf die URL eines Tabs zutrifft, umgehen alle Anfragen dieses Tabs den Proxy und verbinden sich direkt, auch zu anderen Domains. Sie benötigen keine eigenen Regeln für jede Domain, die die Seite lädt."
+	},
 	"settingsRuleEnableProxyPerOrigin": {
 		"message": "Proxy pro Tab/Ursprung für diese Regel aktivieren"
 	},
 	"settingsRuleEnableProxyPerOriginDesc": {
 		"message": "Wenn aktiviert, verwenden Anfragen aus dem übereinstimmenden Tab/Ursprung ebenfalls den Proxy dieser Regel."
+	},
+	"settingsRuleEnableBypassPerOrigin": {
+		"message": "Umgehung pro Tab/Ursprung für diese Regel aktivieren"
 	},
 	"settingsGeneralSyncing": {
 		"message": "Synchronisieren"

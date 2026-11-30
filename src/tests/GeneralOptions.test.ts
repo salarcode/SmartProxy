@@ -23,4 +23,33 @@ describe('GeneralOptions', () => {
 
     expect(left.Equals(right)).toBe(true);
   });
+
+  it('should disable bypassPerOrigin for new settings', () => {
+    expect(new GeneralOptions().bypassPerOrigin).toBe(false);
+  });
+
+  it('should keep bypassPerOrigin disabled for settings saved before it existed', () => {
+    const options = new GeneralOptions();
+
+    options.CopyFrom({ proxyPerOrigin: true });
+
+    expect(options.bypassPerOrigin).toBe(false);
+  });
+
+  it('should copy bypassPerOrigin from source', () => {
+    const options = new GeneralOptions();
+
+    options.CopyFrom({ bypassPerOrigin: true });
+
+    expect(options.bypassPerOrigin).toBe(true);
+  });
+
+  it('should compare bypassPerOrigin in Equals', () => {
+    const left = new GeneralOptions();
+    const right = new GeneralOptions();
+
+    right.bypassPerOrigin = true;
+
+    expect(left.Equals(right)).toBe(false);
+  });
 });

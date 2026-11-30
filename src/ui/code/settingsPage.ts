@@ -843,10 +843,14 @@ export class settingsPage {
 		else {
 			tabContainer.find("#divRuleActionWhitelistDesc").hide();
 			tabContainer.find("#divRuleProxyServer").show();
+		}
 
-			if (!environment.chrome) {
-				tabContainer.find("#divRuleProxyPerOrigin").show();
-			}
+		// the same per-rule flag is used for both proxy and bypass rules, only the label is different
+		tabContainer.find("#spanRuleProxyPerOrigin").toggle(!whiteList);
+		tabContainer.find("#spanRuleBypassPerOrigin").toggle(whiteList);
+
+		if (!environment.chrome) {
+			tabContainer.find("#divRuleProxyPerOrigin").show();
 		}
 	}
 
@@ -1070,6 +1074,7 @@ export class settingsPage {
 		let divGeneral = jq("#tab-general");
 
 		divGeneral.find("#chkProxyPerOrigin").prop("checked", options.proxyPerOrigin || false);
+		divGeneral.find("#chkBypassPerOrigin").prop("checked", options.bypassPerOrigin || false);
 		if (options.activeIncognitoProfileId) {
 			this.populateIncognitoProfileDropDown(options.activeIncognitoProfileId);
 		}
@@ -1118,6 +1123,8 @@ export class settingsPage {
 		if (environment.chrome) {
 			divGeneral.find("#chkProxyPerOrigin").attr("disabled", "disabled")
 				.parents("label").attr("disabled", "disabled");
+			divGeneral.find("#chkBypassPerOrigin").attr("disabled", "disabled")
+				.parents("label").attr("disabled", "disabled");
 			divGeneral.find("#cmbGeneralIncognitoProfile").attr("disabled", "disabled")
 				.parents("label").attr("disabled", "disabled");
 		}
@@ -1129,6 +1136,7 @@ export class settingsPage {
 		let divGeneral = jq("#tab-general");
 
 		generalOptions.proxyPerOrigin = divGeneral.find("#chkProxyPerOrigin").prop("checked");
+		generalOptions.bypassPerOrigin = divGeneral.find("#chkBypassPerOrigin").prop("checked");
 		generalOptions.activeIncognitoProfileId = divGeneral.find("#cmbGeneralIncognitoProfile").val();
 
 		generalOptions.syncSettings = divGeneral.find("#chkSyncSettings").prop("checked");

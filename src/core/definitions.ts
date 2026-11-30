@@ -301,7 +301,10 @@ export enum ProxyableMatchedRuleStatus {
 
 	// AlwaysEnabled profile
 	AlwaysEnabledByPassed/* whitelisted, rule matched */,
-	AlwaysEnabledForcedByRules /* proxied, rule matched */
+	AlwaysEnabledForcedByRules /* proxied, rule matched */,
+
+	// Any profile
+	BypassPerOrigin /* not proxied, tab/origin matched a bypass rule */
 
 }
 export enum ProxyableProxifiedStatus {
@@ -693,6 +696,7 @@ export class GeneralOptions implements Cloneable, Comparable {
 	public refreshTabOnConfigChanges: boolean = false;
 	public deleteRuleWhenDisabledFromPopup: boolean = false;
 	public proxyPerOrigin: boolean = true;
+	public bypassPerOrigin: boolean = false;
 	public activeIncognitoProfileId: string;
 	public enableShortcuts: boolean = true;
 	public shortcutNotification: boolean = true;
@@ -727,6 +731,7 @@ export class GeneralOptions implements Cloneable, Comparable {
 		if (source['deleteRuleWhenDisabledFromPopup'] != null)
 			this.deleteRuleWhenDisabledFromPopup = source['deleteRuleWhenDisabledFromPopup'] == true ? true : false;
 		if (source['proxyPerOrigin'] != null) this.proxyPerOrigin = source['proxyPerOrigin'] == true ? true : false;
+		if (source['bypassPerOrigin'] != null) this.bypassPerOrigin = source['bypassPerOrigin'] == true ? true : false;
 		if (source['enableShortcuts'] != null) this.enableShortcuts = source['enableShortcuts'] == true ? true : false;
 		if (source['shortcutNotification'] != null)
 			this.shortcutNotification = source['shortcutNotification'] == true ? true : false;
@@ -753,6 +758,7 @@ export class GeneralOptions implements Cloneable, Comparable {
 		if (neq(other.refreshTabOnConfigChanges, this.refreshTabOnConfigChanges)) return false;
 		if (neq(other.deleteRuleWhenDisabledFromPopup, this.deleteRuleWhenDisabledFromPopup)) return false;
 		if (neq(other.proxyPerOrigin, this.proxyPerOrigin)) return false;
+		if (neq(other.bypassPerOrigin, this.bypassPerOrigin)) return false;
 		if (neq(other.activeIncognitoProfileId, this.activeIncognitoProfileId)) return false;
 		if (neq(other.enableShortcuts, this.enableShortcuts)) return false;
 		if (neq(other.shortcutNotification, this.shortcutNotification)) return false;
@@ -1069,6 +1075,22 @@ export enum CompiledProxyRulesMatchedSource {
 	WhitelistSubscriptionRules,
 	SubscriptionRules
 }
+
+/** Rule lists checked in this order: user whitelist, user proxy, subscription whitelist, subscription proxy */
+export const compiledRulesWhitelistFirstOrder: readonly CompiledProxyRulesMatchedSource[] = [
+	CompiledProxyRulesMatchedSource.WhitelistRules,
+	CompiledProxyRulesMatchedSource.Rules,
+	CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules,
+	CompiledProxyRulesMatchedSource.SubscriptionRules,
+];
+
+/** Rule lists checked in this order: user proxy, user whitelist, subscription proxy, subscription whitelist */
+export const compiledRulesProxyFirstOrder: readonly CompiledProxyRulesMatchedSource[] = [
+	CompiledProxyRulesMatchedSource.Rules,
+	CompiledProxyRulesMatchedSource.WhitelistRules,
+	CompiledProxyRulesMatchedSource.SubscriptionRules,
+	CompiledProxyRulesMatchedSource.WhitelistSubscriptionRules,
+];
 
 export enum SpecialRequestApplyProxyMode {
 	NoProxy,

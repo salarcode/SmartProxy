@@ -174,6 +174,9 @@
 	"proxyableGridCol_RuleStatus_ProxyPerOrigin": {
 		"message": "Z karty nadrzędnej"
 	},
+	"proxyableGridCol_RuleStatus_BypassPerOrigin": {
+		"message": "Pominięte z karty nadrzędnej"
+	},
 	"proxyableGridCol_RuleStatus_MatchedRule": {
 		"message": "Dopasowano"
 	},
@@ -240,11 +243,20 @@
 	"settingsGeneralProxyPerOriginDisabled": {
 		"message": "Proxy dla karty/źródła wyłączone"
 	},
+	"settingsGeneralBypassPerOrigin": {
+		"message": "Włącz pomijanie proxy dla karty/źródła"
+	},
+	"settingsGeneralBypassPerOriginDesc": {
+		"message": "Gdy reguła pomijania pasuje do adresu URL karty, wszystkie żądania z tej karty pomijają proxy i łączą się bezpośrednio, nawet z innymi domenami. Nie potrzebujesz osobnych reguł dla każdej domeny wczytywanej przez stronę."
+	},
 	"settingsRuleEnableProxyPerOrigin": {
 		"message": "Włącz proxy dla karty/źródła dla tej reguły"
 	},
 	"settingsRuleEnableProxyPerOriginDesc": {
 		"message": "Po włączeniu żądania z pasującej karty/źródła również używają proxy tej reguły."
+	},
+	"settingsRuleEnableBypassPerOrigin": {
+		"message": "Włącz pomijanie proxy dla karty/źródła dla tej reguły"
 	},
 	"settingsGeneralSyncing": {
 		"message": "Synchronizacja"
