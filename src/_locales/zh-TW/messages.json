@@ -174,6 +174,9 @@
 	"proxyableGridCol_RuleStatus_ProxyPerOrigin": {
 		"message": "遵循父標籤頁"
 	},
+	"proxyableGridCol_RuleStatus_BypassPerOrigin": {
+		"message": "遵循父標籤頁繞過"
+	},
 	"proxyableGridCol_RuleStatus_MatchedRule": {
 		"message": "已匹配"
 	},
@@ -240,11 +243,20 @@
 	"settingsGeneralProxyPerOriginDisabled": {
 		"message": "已爲每個標籤/來源停用代理"
 	},
+	"settingsGeneralBypassPerOrigin": {
+		"message": "爲每個標籤/來源啓用繞過代理"
+	},
+	"settingsGeneralBypassPerOriginDesc": {
+		"message": "當繞過規則符合某個分頁的網址時，該分頁的所有請求都會繞過代理並直接連線，即使是連往其他網域。您不需要爲頁面載入的每個網域分別建立規則。"
+	},
 	"settingsRuleEnableProxyPerOrigin": {
 		"message": "為此規則啟用依分頁/來源使用代理"
 	},
 	"settingsRuleEnableProxyPerOriginDesc": {
 		"message": "啟用後，來自相符分頁/來源的請求也會使用此規則的代理。"
+	},
+	"settingsRuleEnableBypassPerOrigin": {
+		"message": "為此規則啟用依分頁/來源繞過代理"
 	},
 	"settingsGeneralSyncing": {
 		"message": "同步"

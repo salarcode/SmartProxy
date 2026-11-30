@@ -147,6 +147,55 @@ describe('ProxyRules.findMatchedUrlInRules domain anchoring', () => {
   });
 });
 
+describe('ProxyRules rule order of findMatchedUrlInRulesInfo and its AlwaysEnabled version', () => {
+  const makeRule = (search: string, whiteList: boolean): ProxyRule => {
+    const rule = new ProxyRule();
+    rule.enabled = true;
+    rule.ruleType = ProxyRuleType.DomainSubdomain;
+    rule.ruleSearch = search;
+    rule.hostName = search;
+    rule.whiteList = whiteList;
+    return rule;
+  };
+
+  const mockProfile = { profileProxyServerId: null } as SmartProfileBase;
+
+  // the same domain has both a bypass rule and a proxy rule
+  const compiled = ProxyRules.compileRules(mockProfile, [
+    makeRule('example.com', true),
+    makeRule('example.com', false),
+  ]);
+  const compiledRules = {
+    Rules: compiled.compiledList,
+    WhitelistRules: compiled.compiledWhiteList,
+    SubscriptionRules: [],
+    WhitelistSubscriptionRules: [],
+  } as any;
+
+  it('findMatchedUrlInRulesInfo should prefer the bypass rule', () => {
+    const result = ProxyRules.findMatchedUrlInRulesInfo('https://example.com/', compiledRules);
+    expect(result.compiledRule.whiteList).toBe(true);
+  });
+
+  it('findMatchedUrlInRulesInfoForAlwaysEnabled should prefer the proxy rule', () => {
+    const result = ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled('https://example.com/', compiledRules);
+    expect(result.compiledRule.whiteList).toBe(false);
+  });
+
+  it('findMatchedUrlInRulesInfoForAlwaysEnabled should still find the bypass rule when no proxy rule matches', () => {
+    const otherCompiled = ProxyRules.compileRules(mockProfile, [
+      makeRule('other.com', true),
+    ]);
+    const otherRules = {
+      ...compiledRules,
+      WhitelistRules: otherCompiled.compiledWhiteList,
+    };
+
+    const result = ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled('https://sub.other.com/', otherRules);
+    expect(result.compiledRule.whiteList).toBe(true);
+  });
+});
+
 describe('ProfileRules.toggleRule', () => {
   const originalSettingsState = {
     current: Settings.current,

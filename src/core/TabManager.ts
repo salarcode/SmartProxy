@@ -16,7 +16,7 @@
  */
 import { PolyFill } from "../lib/PolyFill";
 import { LiteEvent } from "../lib/LiteEvent";
-import { CompiledProxyRule, FailedRequestType, ProxyServer, TabProxyStatus } from "./definitions";
+import { CompiledProxyRule, FailedRequestType, ProxyServer, SmartProfileType, TabProxyStatus } from "./definitions";
 import { api, environment } from "../lib/environment";
 import { Settings } from "./Settings";
 import { ProxyRules } from "./ProxyRules";
@@ -158,8 +158,10 @@ export class TabManager {
 			// not supported in chromium browsers
 			return;
 
-		if (Settings.current.options?.proxyPerOrigin != true)
-			// not enabled
+		let options = Settings.current.options;
+		if (options?.proxyPerOrigin != true &&
+			options?.bypassPerOrigin != true)
+			// none is enabled
 			return;
 
 		let settingsActive = Settings.active;
@@ -167,7 +169,10 @@ export class TabManager {
 			return;
 		let activeSmartProfile = settingsActive.activeProfile;
 
-		let testResult = ProxyRules.findMatchedUrlInRulesInfo(newRequestUrl, activeSmartProfile.compiledRules);
+		// use the same rule order as the proxy engine, so the tab gets the same result as its main request
+		let testResult = activeSmartProfile.profileType == SmartProfileType.AlwaysEnabledBypassRules
+			? ProxyRules.findMatchedUrlInRulesInfoForAlwaysEnabled(newRequestUrl, activeSmartProfile.compiledRules)
+			: ProxyRules.findMatchedUrlInRulesInfo(newRequestUrl, activeSmartProfile.compiledRules);
 		if (testResult != null) {
 
 			let matchedRule = testResult.compiledRule;

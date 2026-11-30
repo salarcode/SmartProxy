@@ -174,6 +174,9 @@
 	"proxyableGridCol_RuleStatus_ProxyPerOrigin": {
 		"message": "遵循父标签页"
 	},
+	"proxyableGridCol_RuleStatus_BypassPerOrigin": {
+		"message": "遵循父标签页绕过"
+	},
 	"proxyableGridCol_RuleStatus_MatchedRule": {
 		"message": "匹配"
 	},
@@ -240,11 +243,20 @@
 	"settingsGeneralProxyPerOriginDisabled": {
 		"message": "关闭“按标签页统一代理”（各个资源分别代理）"
 	},
+	"settingsGeneralBypassPerOrigin": {
+		"message": "按标签页统一绕过代理"
+	},
+	"settingsGeneralBypassPerOriginDesc": {
+		"message": "当绕过规则匹配某个标签页的网址时，该标签页的所有请求都会绕过代理并直接连接，即使是连接到其他域名。您无需为页面加载的每个域名分别创建规则。"
+	},
 	"settingsRuleEnableProxyPerOrigin": {
 		"message": "为此规则启用按标签页/来源使用代理"
 	},
 	"settingsRuleEnableProxyPerOriginDesc": {
 		"message": "启用后，来自匹配标签页/来源的请求也会使用此规则的代理。"
+	},
+	"settingsRuleEnableBypassPerOrigin": {
+		"message": "为此规则启用按标签页/来源绕过代理"
 	},
 	"settingsGeneralSyncing": {
 		"message": "同步"
