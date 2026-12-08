@@ -5,21 +5,19 @@
     "@types/jest": "^30.0.0",
     "@types/pako": "^3.0.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "clean-webpack-plugin": "^4.0.0",
-    "copy-webpack-plugin": "^14.0.0",
     "@xhmikosr/decompress": "^11.1.4",
-    "eslint": "^10.10.0",
-    "jest": "^30.5.1",
-    "jest-environment-jsdom": "^30.5.1",
+    "copy-webpack-plugin": "^14.0.0",
+    "eslint": "^10.16.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "jest-webextension-mock": "^4.2.0",
     "terser-webpack-plugin": "^5.6.1",
-    "ts-jest": "^29.4.12",
+    "ts-jest": "^29.4.15",
     "ts-loader": "^9.6.2",
-    "tsc": "^2.0.4",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "web-ext-types": "^3.2.1",
-    "webpack": "^5.111.0",
-    "webpack-cli": "^7.2.3"
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.3"
   },
   "scripts": {
     "test": "jest",
@@ -66,7 +64,11 @@
   },
   "license": "GPL-3.0",
   "dependencies": {
-    "pako": "^3.0.2",
-    "webdav": "^5.10.0"
+    "pako": "^3.0.3",
+    "webdav": "^5.12.0"
+  },
+  "overrides": {
+    "glob@>=10 <14.0.6": "^14.0.9",
+    "minimatch@>=7 <11.0.8": "^11.0.12"
   }
 }

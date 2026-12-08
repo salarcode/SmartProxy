@@ -1,7 +1,22 @@
 const path = require('path');
 const decompressPromise = import('@xhmikosr/decompress').then(m => m.default);
 const CopyPlugin = require('copy-webpack-plugin');
-const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+
+/** Removes the *.LICENSE.txt files terser extracts during minification */
+const removeLicenseFilesPlugin = {
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap('RemoveLicenseFiles', compilation => {
+      compilation.hooks.processAssets.tap(
+        { name: 'RemoveLicenseFiles', stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT },
+        assets => {
+          for (const name of Object.keys(assets)) {
+            if (name.endsWith('.LICENSE.txt'))
+              compilation.deleteAsset(name);
+          }
+        });
+    });
+  }
+};
 
 if (process.env.NODE_ENV == null) {
   process.env.NODE_ENV = 'development';
@@ -9,11 +24,7 @@ if (process.env.NODE_ENV == null) {
 const ENV = process.env.ENV = process.env.NODE_ENV;
 
 let plugins = [
-  new CleanWebpackPlugin({
-    cleanAfterEveryBuildPatterns: ['**/*.LICENSE.txt'],
-    protectWebpackAssets: false,
-    cleanOnceBeforeBuildPatterns: ['**/*', '!assets/**'] // exclude the assets folder from being cleaned
-  }),
+  removeLicenseFilesPlugin,
   new CopyPlugin({
     patterns: [
       {
@@ -87,6 +98,8 @@ module.exports = function (args) {
       output: {
         filename: '[name].js',
         path: path.resolve(__dirname, 'build' + (isDev ? '-' + browserType : '')),
+        // exclude the assets folder from being cleaned
+        clean: { keep: /^assets[\\/]/ },
       },
       optimization: {
         minimize: !isDev,
