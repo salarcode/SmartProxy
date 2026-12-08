@@ -44,7 +44,7 @@ describe('Core initial data during background startup', () => {
     jest.spyOn(api.runtime.onMessage, 'addListener').mockImplementation((handler) => {
       listener = handler as typeof listener;
     });
-    core = require('../core/Core').Core;
+    core = jest.requireActual<typeof import('../core/Core')>('../core/Core').Core;
     jest.spyOn(core, 'setBrowserActionStatus').mockImplementation(() => {});
   });
 

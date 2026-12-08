@@ -96,7 +96,7 @@ export class SubscriptionUpdater {
 					firstFetchTimeoutMs = 0;
 				}
 
-				let timerId: NodeJS.Timeout;
+				let timerId: ReturnType<typeof setTimeout>;
 
 				if (firstFetchTimeoutMs) {
 					// This is like `setInterval`, but with an offset first invocation.
@@ -282,7 +282,7 @@ export class SubscriptionUpdater {
 						firstFetchTimeoutMs = 0;
 					}
 
-					let timerId: NodeJS.Timeout;
+					let timerId: ReturnType<typeof setTimeout>;
 
 					if (firstFetchTimeoutMs) {
 						// This is like `setInterval`, but with an offset first invocation.
@@ -510,4 +510,4 @@ export class SubscriptionUpdater {
 	}
 }
 
-type SubscriptionTimerType = { timerId: NodeJS.Timeout, subscriptionId: string, refreshRate: number };
+type SubscriptionTimerType = { timerId: ReturnType<typeof setTimeout>, subscriptionId: string, refreshRate: number };
