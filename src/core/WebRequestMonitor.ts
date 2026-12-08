@@ -86,21 +86,30 @@ export class WebRequestMonitor {
 			if (elapsed >= requestMaxLifetime) {
 				// Completion events may never arrive (e.g. redirects outside the
 				// monitored url filter or events lost while the MV3 service worker
-				// was suspended). Notify once, then evict so the requests table
-				// cannot grow forever.
-				req._isTimedOut = true;
+				// was suspended). Evict so the requests table cannot grow forever.
+				if (!req._isHealthy) {
+					// notify once before eviction
+					req._isTimedOut = true;
 
-				// callback request-timeout
-				WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestTimeout, req);
+					// callback request-timeout
+					WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestTimeout, req);
 
-				if (WebRequestMonitor.debugInfo)
-					WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestTimeout], req);
+					if (WebRequestMonitor.debugInfo)
+						WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestTimeout], req);
+				}
+				// Healthy requests (headers received, e.g. downloads or streams) are dropped silently,
+				// otherwise their host would stay marked as failed since no completion would clear it.
 
 				WebRequestMonitor.removeRequest(reqId);
 				continue;
 			}
 
 			if (elapsed < requestTimeoutTime) {
+				continue;
+			}
+
+			if (req._isHealthy) {
+				// headers are received, the connection is working; it is just a long response
 				continue;
 			}
 
@@ -127,7 +136,7 @@ export class WebRequestMonitor {
 		WebRequestMonitor.detachRelatedRequests(req);
 	}
 
-	/** Breaks the cross references so removed requests don't pin others in memory */
+	/** Removes this request from its related requests, so completing them won't touch a removed request */
 	private static detachRelatedRequests(req: any) {
 		let related = req._relatedRequests;
 		if (!related || !related.length)
@@ -181,13 +190,14 @@ export class WebRequestMonitor {
 
 	private static events = {
 		onBeforeRequest(requestDetails: any) {
-			// WebSocket connections are long-lived and never report completion events.
-			// Tracking them leaks entries in the requests table and reports false failures.
+			// WebSocket connections are long-lived, don't track them.
+			// URL check is a fallback for browsers that don't report the 'websocket' type
 			if (requestDetails.type === 'websocket' ||
 				(requestDetails.url &&
 					(requestDetails.url.startsWith('ws://') || requestDetails.url.startsWith('wss://')))) {
 				return;
 			}
+
 			let reqInfo = requestDetails;
 
 			if (requestDetails.tabId < 0) {
