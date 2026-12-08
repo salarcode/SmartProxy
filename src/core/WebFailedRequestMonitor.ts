@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with SmartProxy.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { WebRequestMonitor, RequestMonitorEvent } from "./WebRequestMonitor";
+import { WebRequestMonitor, RequestMonitorEvent, MonitoredRequest } from "./WebRequestMonitor";
 import { Core } from "./Core";
 import { PolyFill } from "../lib/PolyFill";
 import { ProxyRules } from "./ProxyRules";
@@ -28,7 +28,9 @@ export class WebFailedRequestMonitor {
 
 	public static startMonitor() {
 		// start the request monitor for failures
-		WebRequestMonitor.startMonitor(WebFailedRequestMonitor.requestMonitorCallback);
+		WebRequestMonitor.startMonitor(
+			WebFailedRequestMonitor.requestMonitorCallback,
+			() => Settings.current.options.detectRequestFailures);
 	}
 
 	private static notifyFailedRequestNotification: boolean = true;
@@ -78,20 +80,29 @@ export class WebFailedRequestMonitor {
 	}
 
 	/** Monitor entry point */
-	private static requestMonitorCallback(eventType: RequestMonitorEvent, requestDetails: any) {
+	private static requestMonitorCallback(eventType: RequestMonitorEvent, request: MonitoredRequest) {
+		if (eventType === RequestMonitorEvent.RequestStart)
+			return;
+
 		if (!Settings.current.options.detectRequestFailures)
 			return;
 
-		let tabId = requestDetails.tabId;
+		let tabId = request.tabId;
 		if (tabId < 0)
-			return null;
+			return;
 
 		let tabData = TabManager.getOrSetTab(tabId, false);
 
 		if (!tabData)
 			return;
 
-		let requestUrl = requestDetails.url;
+		let isFailure = eventType === RequestMonitorEvent.RequestTimeout || eventType === RequestMonitorEvent.RequestError;
+		if (!isFailure && !tabData.failedRequests?.size) {
+			// nothing to clear or update for this tab
+			return;
+		}
+
+		let requestUrl = request.url;
 		if (WebFailedRequestMonitor.checkIfUrlIgnored(requestUrl)) {
 			// no logging or reporting requested to ignore domains
 			return;
@@ -205,7 +216,7 @@ export class WebFailedRequestMonitor {
 									let matchedHost = resultRule?.hostName || domain;
 
 									failedInfo = new FailedRequestType();
-									failedInfo.url = requestDetails.url;
+									failedInfo.url = request.url;
 									failedInfo.domain = domain;
 									failedInfo.hitCount = 1;
 
@@ -236,7 +247,7 @@ export class WebFailedRequestMonitor {
 							} else {
 								// the root has match, just add it to prevent further checks
 								failedInfo = new FailedRequestType();
-								failedInfo.url = requestDetails.url;
+								failedInfo.url = request.url;
 								failedInfo.domain = requestHost;
 								failedInfo.hitCount = 1;
 								failedInfo.hasRule = true;
@@ -261,7 +272,7 @@ export class WebFailedRequestMonitor {
 
 						} else if (proxyableDomainList && proxyableDomainList.length == 1) {
 							failedInfo = new FailedRequestType();
-							failedInfo.url = requestDetails.url;
+							failedInfo.url = request.url;
 							failedInfo.domain = requestHost;
 							failedInfo.hitCount = 1;
 							failedInfo.hasRule = false;

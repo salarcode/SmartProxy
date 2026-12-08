@@ -20,374 +20,286 @@ import { api } from '../lib/environment';
 import { monitorUrlsSchemaFilter } from './definitions';
 import { TabDataType, TabManager } from './TabManager';
 
+/** The little we keep per request, instead of the browser's full request details */
+export interface MonitoredRequest {
+	requestId: string;
+	tabId: number;
+	url: string;
+	startTime: number;
+	/** Headers are received, the connection works */
+	isHealthy: boolean;
+	isTimedOut: boolean;
+	/** Background requests (tabId < 0) for the same url as tab requests, and the other way around */
+	related: MonitoredRequest[] | null;
+}
+
+export type RequestMonitorCallback = (event: RequestMonitorEvent, request: MonitoredRequest) => void;
+
+const ignoredErrorUrlPrefixes = ['file:', 'chrome:', 'edge:', 'about:', 'data:', 'moz-'];
+
 export class WebRequestMonitor {
-	private static isMonitoring = false;
-	private static monitorCallback: Function = null;
-	private static requestTimeoutTime = 5000;
+	private static readonly timerInterval = 1500;
+	private static readonly requestTimeoutTime = 5000;
 	/** Hard cap: requests older than this are evicted even if no completion event ever arrives */
-	private static requestMaxLifetime = 60000;
+	private static readonly requestMaxLifetime = 60000;
+
+	private static isMonitoring = false;
+	private static monitorCallback: RequestMonitorCallback = null;
+	private static isEnabled: () => boolean = () => true;
 	private static timer: any = null;
-	private static requests: { [index: string]: any } = {};
+	private static requests = new Map<string, MonitoredRequest>();
 	private static debugInfo = false;
 
-	public static startMonitor(callback: Function) {
+	/**
+	 * @param isEnabled checked for every new request, nothing is tracked while it returns false
+	 */
+	public static startMonitor(callback: RequestMonitorCallback, isEnabled?: () => boolean) {
 		if (WebRequestMonitor.isMonitoring) return;
 
-		api.webRequest.onBeforeRequest.addListener(WebRequestMonitor.events.onBeforeRequest, {
-			urls: monitorUrlsSchemaFilter,
-		});
-		api.webRequest.onHeadersReceived.addListener(WebRequestMonitor.events.onHeadersReceived, {
-			urls: monitorUrlsSchemaFilter,
-		});
-		api.webRequest.onBeforeRedirect.addListener(WebRequestMonitor.events.onBeforeRedirect, {
-			urls: monitorUrlsSchemaFilter,
-		});
-		api.webRequest.onErrorOccurred.addListener(WebRequestMonitor.events.onErrorOccurred, {
-			urls: monitorUrlsSchemaFilter,
-		});
-		api.webRequest.onCompleted.addListener(WebRequestMonitor.events.onCompleted, {
-			urls: monitorUrlsSchemaFilter,
-		});
+		const filter = { urls: monitorUrlsSchemaFilter };
+		const events = WebRequestMonitor.events;
+		api.webRequest.onBeforeRequest.addListener(events.onBeforeRequest, filter);
+		api.webRequest.onHeadersReceived.addListener(events.onHeadersReceived, filter);
+		api.webRequest.onBeforeRedirect.addListener(events.onBeforeRedirect, filter);
+		api.webRequest.onErrorOccurred.addListener(events.onErrorOccurred, filter);
+		api.webRequest.onCompleted.addListener(events.onCompleted, filter);
+
 		// unsubscribing when tab got removed
-		TabManager.TabRemoved.on(WebRequestMonitor.events.onTabRemovedInternal);
+		TabManager.TabRemoved.on(events.onTabRemovedInternal);
 
 		WebRequestMonitor.monitorCallback = callback;
+		if (isEnabled)
+			WebRequestMonitor.isEnabled = isEnabled;
 		WebRequestMonitor.isMonitoring = true;
 	}
 
 	private static timerTick() {
-		let reqIds = Object.keys(WebRequestMonitor.requests);
+		const requests = WebRequestMonitor.requests;
 
-		if (reqIds.length === 0) {
+		if (requests.size === 0) {
 			// nothing left to monitor; stop the timer until a new request arrives
-			if (WebRequestMonitor.timer) {
-				clearInterval(WebRequestMonitor.timer);
-				WebRequestMonitor.timer = null;
-			}
+			clearInterval(WebRequestMonitor.timer);
+			WebRequestMonitor.timer = null;
 			return;
 		}
 
-		let now = Date.now();
-		let requestTimeoutTime = WebRequestMonitor.requestTimeoutTime;
-		let requestMaxLifetime = WebRequestMonitor.requestMaxLifetime;
+		const now = Date.now();
 
-		for (let i = reqIds.length - 1; i >= 0; i--) {
-			let reqId = reqIds[i];
+		// deleting entries while iterating a Map is safe, deleted ones are skipped
+		for (const req of requests.values()) {
+			const elapsed = now - req.startTime;
 
-			if (reqId === undefined) continue;
-
-			// get the request info
-			let req = WebRequestMonitor.requests[reqId];
-			if (!req)
-				continue;
-
-			let elapsed = now - req._startTime;
-
-			if (elapsed >= requestMaxLifetime) {
+			if (elapsed >= WebRequestMonitor.requestMaxLifetime) {
 				// Completion events may never arrive (e.g. redirects outside the
 				// monitored url filter or events lost while the MV3 service worker
 				// was suspended). Evict so the requests table cannot grow forever.
-				if (!req._isHealthy) {
-					// notify once before eviction
-					req._isTimedOut = true;
-
-					// callback request-timeout
-					WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestTimeout, req);
-
-					if (WebRequestMonitor.debugInfo)
-						WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestTimeout], req);
-				}
-				// Healthy requests (headers received, e.g. downloads or streams) are dropped silently,
+				// Healthy requests (e.g. downloads or streams) are dropped silently,
 				// otherwise their host would stay marked as failed since no completion would clear it.
-
-				WebRequestMonitor.removeRequest(reqId);
+				if (!req.isHealthy) {
+					req.isTimedOut = true;
+					WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestTimeout, req);
+				}
+				WebRequestMonitor.removeRequest(req);
 				continue;
 			}
 
-			if (elapsed < requestTimeoutTime) {
+			if (elapsed < WebRequestMonitor.requestTimeoutTime || req.isHealthy)
 				continue;
-			}
 
-			if (req._isHealthy) {
-				// headers are received, the connection is working; it is just a long response
-				continue;
-			}
-
-			// NOTE: here the time constantly send timeout notifications to the callback
-			// we need this because the 'host' that has error can lost the error mark if another successful request from the same 'host' happens
-
-			req._isTimedOut = true;
-
-			// callback request-timeout
-			WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestTimeout, req);
-
-			if (WebRequestMonitor.debugInfo)
-				WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestTimeout], req);
+			// NOTE: timeout is sent on every tick on purpose, because the failed 'host'
+			// loses its error mark if another successful request from the same 'host' happens
+			req.isTimedOut = true;
+			WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestTimeout, req);
 		}
 	}
 
-	/** Removes a request from the table and detaches it from related requests */
-	private static removeRequest(requestId: string) {
-		let req = WebRequestMonitor.requests[requestId];
-		if (!req)
+	private static raiseEvent(event: RequestMonitorEvent, req: MonitoredRequest, additional?: string) {
+		// background requests are only helpers for the tab requests, no events for them
+		if (req.tabId < 0)
 			return;
 
-		delete WebRequestMonitor.requests[requestId];
-		WebRequestMonitor.detachRelatedRequests(req);
+		WebRequestMonitor.monitorCallback?.(event, req);
+
+		if (WebRequestMonitor.debugInfo)
+			Debug.log(`${req.tabId}-${req.requestId}>`, RequestMonitorEvent[event], req.url, additional || '');
 	}
 
-	/** Removes this request from its related requests, so completing them won't touch a removed request */
-	private static detachRelatedRequests(req: any) {
-		let related = req._relatedRequests;
-		if (!related || !related.length)
+	private static addRequest(details: any) {
+		const requests = WebRequestMonitor.requests;
+		const req: MonitoredRequest = {
+			requestId: details.requestId,
+			tabId: details.tabId,
+			url: details.url,
+			startTime: Date.now(),
+			isHealthy: false,
+			isTimedOut: false,
+			related: null,
+		};
+
+		if (req.tabId < 0) {
+			// background requests are only monitored when a tab request has the same url
+			const related: MonitoredRequest[] = [];
+			for (const other of requests.values()) {
+				if (other.tabId >= 0 && other.url === req.url)
+					related.push(other);
+			}
+			if (!related.length)
+				return null;
+
+			req.related = related;
+			for (const other of related) {
+				if (other.related)
+					other.related.push(req);
+				else
+					other.related = [req];
+			}
+		}
+
+		requests.set(req.requestId, req);
+
+		if (!WebRequestMonitor.timer)
+			WebRequestMonitor.timer = setInterval(WebRequestMonitor.timerTick, WebRequestMonitor.timerInterval);
+
+		return req;
+	}
+
+	/**
+	 * Removes the request and detaches it from its related requests.
+	 * Background requests left without any tab request are removed too.
+	 */
+	private static removeRequest(req: MonitoredRequest) {
+		const requests = WebRequestMonitor.requests;
+		if (requests.get(req.requestId) === req)
+			requests.delete(req.requestId);
+
+		const related = req.related;
+		if (!related)
 			return;
+		req.related = null;
 
 		for (const other of related) {
-			if (other && other._relatedRequests) {
-				let index = other._relatedRequests.indexOf(req);
-				if (index > -1)
-					other._relatedRequests.splice(index, 1);
-			}
-		}
-		req._relatedRequests = null;
-	}
-
-	private static raiseCallback(...args: any) {
-		if (WebRequestMonitor.monitorCallback)
-			WebRequestMonitor.monitorCallback.apply(this, arguments);
-	}
-
-	private static logMessage(message: any, requestDetails: any, additional?: any) {
-		Debug.log(`${requestDetails.tabId}-${requestDetails.requestId}>`, message, requestDetails.url, additional || '');
-	}
-
-	private static findRequestByUrl(url) {
-		let requests = WebRequestMonitor.requests;
-		let matched = [];
-		for (const key in requests) {
-			let req = requests[key];
-
-			if (!req)
+			const list = other.related;
+			if (!list)
 				continue;
 
-			if (req["url"] === url)
-				matched.push(req);
-		}
-		return matched;
-	}
+			const index = list.indexOf(req);
+			if (index > -1)
+				list.splice(index, 1);
 
-	private static popArrayAndCallback(array: any[], callback: Function) {
-		while (array.length) {
-			// remove and return item
-			const item = array.shift();
-			try {
-				callback(item);
-			} catch (error) {
-				console.error('popArrayAndCallback failed for', item, error);
+			if (!list.length) {
+				other.related = null;
+				if (other.tabId < 0 && requests.get(other.requestId) === other)
+					requests.delete(other.requestId);
 			}
 		}
+	}
+
+	private static isIgnoredError(error: string, url: string): boolean {
+		if (error === 'net::ERR_INCOMPLETE_CHUNKED_ENCODING' ||
+			error.includes('BLOCKED') ||
+			error.startsWith('net::ERR_FILE_') ||
+			error.startsWith('NS_ERROR_ABORT'))
+			return true;
+
+		const checkUrl = url.toLowerCase();
+		return ignoredErrorUrlPrefixes.some(prefix => checkUrl.startsWith(prefix)) ||
+			checkUrl.includes('://127.0.0.1');
 	}
 
 	private static events = {
-		onBeforeRequest(requestDetails: any) {
+		onBeforeRequest(details: any) {
+			// redirects reuse the requestId and start again, drop the old entry first
+			const existing = WebRequestMonitor.requests.get(details.requestId);
+			if (existing)
+				WebRequestMonitor.removeRequest(existing);
+
+			if (!WebRequestMonitor.isEnabled())
+				return;
+
 			// WebSocket connections are long-lived, don't track them.
 			// URL check is a fallback for browsers that don't report the 'websocket' type
-			if (requestDetails.type === 'websocket' ||
-				(requestDetails.url &&
-					(requestDetails.url.startsWith('ws://') || requestDetails.url.startsWith('wss://')))) {
+			const url: string = details.url;
+			if (details.type === 'websocket' ||
+				(url && (url.startsWith('ws://') || url.startsWith('wss://'))))
 				return;
-			}
 
-			let reqInfo = requestDetails;
-
-			if (requestDetails.tabId < 0) {
-				let sameUrlRequests = WebRequestMonitor.findRequestByUrl(requestDetails.url);
-				if (!sameUrlRequests.length) {
-					// no related request in tabs, don't monitor
-					return;
-				}
-				reqInfo._relatedRequests = sameUrlRequests;
-
-				// referencing self to others
-				for (const req of sameUrlRequests) {
-					if (!req._relatedRequests)
-						req._relatedRequests = [reqInfo];
-					else
-						req._relatedRequests.push(reqInfo);
-				}
-			}
-
-			reqInfo._startTime = new Date();
-			reqInfo._isHealthy = false;
-
-			// add to requests
-			WebRequestMonitor.requests[requestDetails.requestId] = requestDetails;
-
-			if (!WebRequestMonitor.timer) {
-				WebRequestMonitor.timer = setInterval(WebRequestMonitor.timerTick, 1500);
-			}
-
-			// callback request-start
-			WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestStart, requestDetails);
-
-			if (WebRequestMonitor.debugInfo)
-				WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestStart], requestDetails);
+			const req = WebRequestMonitor.addRequest(details);
+			if (req)
+				WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestStart, req);
 		},
-		onHeadersReceived(requestDetails: any) {
-			let req = WebRequestMonitor.requests[requestDetails.requestId];
+		onHeadersReceived(details: any) {
+			const req = WebRequestMonitor.requests.get(details.requestId);
 			if (!req) return;
 
-			req._isHealthy = true;
+			req.isHealthy = true;
 
-			if (req._isTimedOut) {
-				req._isTimedOut = false;
-
-				// call the callbacks indicating the request is healthy
-				// callback request-revert-from-timeout
-				WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestRevertTimeout, requestDetails);
-
-				if (WebRequestMonitor.debugInfo)
-					WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestRevertTimeout], requestDetails);
+			if (req.isTimedOut) {
+				req.isTimedOut = false;
+				WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestRevertTimeout, req);
 			}
 		},
-		onBeforeRedirect(requestDetails: any) {
+		onBeforeRedirect(details: any) {
+			const redirectUrl: string = details.redirectUrl;
+			if (!redirectUrl) return;
 
-			let url = requestDetails.redirectUrl;
-			if (!url) return;
-
-			// callback request-revert-from-timeout
-			WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestRedirected, requestDetails);
-
-			if (WebRequestMonitor.debugInfo)
-				WebRequestMonitor.logMessage(
-					RequestMonitorEvent[RequestMonitorEvent.RequestRedirected],
-					requestDetails,
-					'to> ' + requestDetails.redirectUrl,
-				);
-
-			// because 'requestId' doesn't change for redirects
-			// the request is basically is still the same
-			// note that 'request-start' will happen after redirect
-
-			if (Utils.isUrlLocal(url)) {
-				// request is completed when redirecting to local pages
-				WebRequestMonitor.events.onCompleted(requestDetails);
-				return;
-			}
-
-			let req = WebRequestMonitor.requests[requestDetails.requestId];
-			if (req && req.url === url) {
-				// if redirect url is same as the url itself, mark completed
-				WebRequestMonitor.events.onCompleted(requestDetails);
-			}
-		},
-		onCompleted(requestDetails: any) {
-			let req = WebRequestMonitor.requests[requestDetails.requestId];
-			if (!req) {
-				// not monitored request
-				return;
-			}
-
-			if (req._relatedRequests && req._relatedRequests.length) {
-				// calling related on complete events
-				WebRequestMonitor.popArrayAndCallback(req._relatedRequests, WebRequestMonitor.events.onCompleted);
-
-				// needs double check this request again
-				req = WebRequestMonitor.requests[requestDetails.requestId];
-				if (!req) {
-					// already removed from monitor
-					return;
-				}
-			}
-
-			// making sure there is no property, even no null one
-			delete WebRequestMonitor.requests[requestDetails.requestId];
-
-			// callback request-complete
-			WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestComplete, requestDetails);
-
-			if (WebRequestMonitor.debugInfo)
-				WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestComplete], requestDetails);
-		},
-		onErrorOccurred(requestDetails: any) {
-			let req = WebRequestMonitor.requests[requestDetails.requestId];
-			delete WebRequestMonitor.requests[requestDetails.requestId];
-
+			const req = WebRequestMonitor.requests.get(details.requestId);
 			if (!req) return;
 
-			if (req._relatedRequests && req._relatedRequests.length) {
-				// calling related on complete events
-				WebRequestMonitor.popArrayAndCallback(req._relatedRequests, WebRequestMonitor.events.onErrorOccurred);
+			WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestRedirected, req, 'to> ' + redirectUrl);
 
-				// needs double check this request again
-				req = WebRequestMonitor.requests[requestDetails.requestId];
-				if (!req) {
-					// already removed from monitor
-					return;
+			// 'requestId' doesn't change for redirects, the request is still the same
+			// and 'onBeforeRequest' will happen again for the new url.
+			// Redirects to local pages or to the same url won't, so they are complete.
+			if (Utils.isUrlLocal(redirectUrl) || req.url === redirectUrl)
+				WebRequestMonitor.events.onCompleted(details);
+		},
+		onCompleted(details: any) {
+			const req = WebRequestMonitor.requests.get(details.requestId);
+			if (!req) return;
+
+			// a completed background request means its tab requests got their response too.
+			// This completes all tab requests with the same url, even in other tabs; intentional, it only clears failures
+			if (req.tabId < 0 && req.related) {
+				for (const tabRequest of [...req.related]) {
+					WebRequestMonitor.removeRequest(tabRequest);
+					WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestComplete, tabRequest);
 				}
 			}
 
-			if (requestDetails.tabId < 0) {
+			WebRequestMonitor.removeRequest(req);
+			WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestComplete, req);
+		},
+		onErrorOccurred(details: any) {
+			const req = WebRequestMonitor.requests.get(details.requestId);
+			if (!req) return;
+
+			// a failed background request doesn't mean its tab requests failed,
+			// e.g. service workers can still respond from cache
+			WebRequestMonitor.removeRequest(req);
+			if (req.tabId < 0)
 				return;
-			}
-			if (requestDetails.error === 'net::ERR_INCOMPLETE_CHUNKED_ENCODING') {
+
+			const error: string = details.error || '';
+			if (WebRequestMonitor.isIgnoredError(error, req.url))
 				return;
-			}
-			if (requestDetails.error.indexOf('BLOCKED') >= 0) {
-				return;
-			}
-			if (requestDetails.error.indexOf('net::ERR_FILE_') === 0) {
-				return;
-			}
-			if (requestDetails.error.indexOf('NS_ERROR_ABORT') === 0) {
-				return;
-			}
-			let checkUrl: string = requestDetails.url.toLowerCase();
-			if (
-				checkUrl.startsWith('file:') ||
-				checkUrl.startsWith('chrome:') ||
-				checkUrl.startsWith('edge:') ||
-				checkUrl.startsWith('about:') ||
-				checkUrl.startsWith('data:') ||
-				checkUrl.startsWith('moz-')
-			) {
-				return;
-			}
-			if (checkUrl.includes('://127.0.0.1')) {
+
+			if (error === 'net::ERR_ABORTED') {
+				// aborted after a timeout, e.g. the user gave up on it
+				if (req.isTimedOut)
+					WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestTimeoutAborted, req);
 				return;
 			}
 
-			if (requestDetails.error === 'net::ERR_ABORTED') {
-				if (req.timeoutCalled && !req.noTimeout) {
-					// callback request-timeout-aborted
-					WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestTimeoutAborted, requestDetails);
-
-					if (WebRequestMonitor.debugInfo)
-						WebRequestMonitor.logMessage(
-							RequestMonitorEvent[RequestMonitorEvent.RequestTimeoutAborted],
-							requestDetails,
-						);
-				}
-				return;
-			}
-
-			// callback request-error
-			WebRequestMonitor.raiseCallback(RequestMonitorEvent.RequestError, requestDetails);
-
-			if (WebRequestMonitor.debugInfo)
-				WebRequestMonitor.logMessage(RequestMonitorEvent[RequestMonitorEvent.RequestError], requestDetails);
+			WebRequestMonitor.raiseEvent(RequestMonitorEvent.RequestError, req, error);
 		},
 		onTabRemovedInternal(tabData: TabDataType) {
-			let tabId = tabData?.tabId;
-			if (!tabId)
+			const tabId = tabData?.tabId;
+			if (tabId == null)
 				return;
 
-			for (const requestId in WebRequestMonitor.requests) {
-				const req = WebRequestMonitor.requests[requestId];
-
-				if (req && req.tabId == tabId) {
-					WebRequestMonitor.removeRequest(requestId);
-				}
+			for (const req of WebRequestMonitor.requests.values()) {
+				if (req.tabId === tabId)
+					WebRequestMonitor.removeRequest(req);
 			}
 		}
 	};
