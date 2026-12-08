@@ -254,8 +254,37 @@ export class ProxyEngineFirefox {
 				}
 			}
 
-			// TODO: do we to have proxyPerOrigin similar option for AlwaysEnabled more as well?
-			// TODO: Maybe call it alwaysEnabledBypassPerOrigin or something like that
+			// applying BypassPerOrigin
+			if (tabData != null && settings.options.bypassPerOrigin) {
+
+				if (tabData.proxified === TabProxyStatus.Whitelisted) {
+					if (!requestDetails.documentUrl) {
+						// document url is being changed, resetting the settings for that
+						tabData.resetTabState();
+					} else {
+						if (tabData.proxyMatchedRule?.noProxyPerOrigin == true) {
+							DiagDebug?.trace("FF.handleProxyRequest <BypassPerOrigin skipped by rule>", 't=' + proxyLog.tabId, `OriginTab: ${tabData.url}`, proxyLog.url, "continuing with regular rule evaluation");
+							// Intentionally skip the tab/origin shortcut and continue with regular per-request rule matching below.
+						}
+						else {
+							proxyLog.ruleHostName = tabData.proxyRuleHostName;
+
+							if (tabData.proxyMatchedRule) {
+								proxyLog.ruleSource = CompiledProxyRuleSource.Rules;
+
+								proxyLog.applyFromRule(tabData.proxyMatchedRule);
+							}
+
+							proxyLog.matchedRuleStatus = ProxyableMatchedRuleStatus.BypassPerOrigin;
+							proxyLog.proxifiedStatus = ProxyableProxifiedStatus.NoProxy;
+
+							DiagDebug?.trace("FF.handleProxyRequest <BypassPerOrigin>", 't=' + proxyLog.tabId, `OriginTab: ${tabData.url}`, proxyLog.url, SmartProfileType[activeProfileType]);
+
+							return { type: 'direct' };
+						}
+					}
+				}
+			}
 
 			if (activeProfileType == SmartProfileType.AlwaysEnabledBypassRules) {
 				// NOTE: by default a proxy is applied in AlwaysEnabled profile
@@ -319,6 +348,9 @@ export class ProxyEngineFirefox {
 					proxyLog.matchedRuleStatus = ProxyableMatchedRuleStatus.AlwaysEnabledByPassed;
 					proxyLog.proxifiedStatus = ProxyableProxifiedStatus.NoProxy;
 					proxyLog.applyFromRule(matchedRule);
+
+					storeTabBypassDetail(matchedRule);
+
 					return { type: "direct" };
 				}
 
@@ -368,6 +400,8 @@ export class ProxyEngineFirefox {
 					proxyLog.proxifiedStatus = ProxyableProxifiedStatus.NoProxy;
 					proxyLog.applyFromRule(whitelistMatchedRule);
 
+					storeTabBypassDetail(whitelistMatchedRule);
+
 					return { type: 'direct' };
 				}
 
@@ -408,6 +442,17 @@ export class ProxyEngineFirefox {
 
 			// nothing matched
 			return { type: 'direct' };
+
+			//** Stores the matched bypass rule in the tab, so other requests of the tab can follow it */
+			function storeTabBypassDetail(matchedRule: CompiledProxyRule) {
+				if (!settings.options.bypassPerOrigin)
+					return;
+
+				if (requestDetails.tabId > -1) {
+					// storing the rule in tab
+					tabData = ProxyEngineFirefox.storeTabProxyDetail(requestDetails, matchedRule) ?? tabData;
+				}
+			}
 		})();
 
 		DiagDebug?.trace("FF.handleProxyRequest", 't=' + proxyLog.tabId, result, proxyLog.url, SmartProfileType[activeProfileType], requestDetails.method);

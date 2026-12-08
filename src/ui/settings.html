@@ -293,6 +293,16 @@
 								</div>
 							</div>
 							<br>
+							<label class="mx-2 form-label">
+								<input id="chkBypassPerOrigin" type="checkbox" class="form-check-input" />
+								<span data-localize="settingsGeneralBypassPerOrigin">Enable bypass per tab/origin</span>
+								<div class="form-text text-muted" data-localize="settingsGeneralBypassPerOriginDesc">
+									When a bypass rule matches a tab's URL, all requests from that tab bypass the proxy and
+									connect directly, even to other domains. You won't need separate rules for every domain
+									the page loads.
+								</div>
+							</label>
+							<br>
 							<h5>
 								🔐 <span data-localize="settingsGeneralIncognitoProfile">Private Browsing Profile</span>
 							</h5>
@@ -943,7 +953,8 @@
 												<div class="col-sm-12 firefox-only" id="divRuleProxyPerOrigin">
 													<label class="form-check-label mt-2">
 														<input class="form-check-input" type="checkbox" id="chkRuleProxyPerOrigin" checked>
-														<span data-localize="settingsRuleEnableProxyPerOrigin" class="user-select-none">Enable proxy per tab/origin for this rule</span>
+														<span id="spanRuleProxyPerOrigin" data-localize="settingsRuleEnableProxyPerOrigin" class="user-select-none">Enable proxy per tab/origin for this rule</span>
+														<span id="spanRuleBypassPerOrigin" data-localize="settingsRuleEnableBypassPerOrigin" class="user-select-none" style="display: none;">Enable bypass per tab/origin for this rule</span>
 													</label>
 													<div class="form-text text-muted small" data-localize="settingsRuleEnableProxyPerOriginDesc">
 														When enabled, requests from the matched tab/origin also follow this rule.
