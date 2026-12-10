@@ -301,6 +301,53 @@ export class SettingsOperation {
 		return null;
 	}
 
+	/** Finds the first proxy server with this host and port, from the saved servers and then the subscriptions.
+	 * @param host must be normalized with `normalizeProxyHost` */
+	public static findProxyServerByHost(host: string, port: number | string, withUsername: boolean = false): ProxyServer {
+		let proxy = SettingsOperation.findProxyServerByHostInList(Settings.current?.proxyServers, host, port, withUsername);
+		if (proxy)
+			return proxy;
+
+		let subscriptions = Settings.current?.proxyServerSubscriptions;
+		if (subscriptions) {
+			for (let subscription of subscriptions) {
+				proxy = SettingsOperation.findProxyServerByHostInList(subscription?.proxies, host, port, withUsername);
+				if (proxy)
+					return proxy;
+			}
+		}
+		return null;
+	}
+
+	private static findProxyServerByHostInList(proxies: ProxyServer[], host: string, port: number | string, withUsername: boolean): ProxyServer {
+		if (proxies) {
+			for (let proxy of proxies) {
+				if (SettingsOperation.isProxyServerHost(proxy, host, port) &&
+					(!withUsername || proxy.username))
+					return proxy;
+			}
+		}
+		return null;
+	}
+
+	/** Checks the proxy server host and port, port can be number or string.
+	 * @param host must be normalized with `normalizeProxyHost` */
+	public static isProxyServerHost(proxy: ProxyServer, host: string, port: number | string): boolean {
+		// port goes first, it is the cheapest check and rules out almost every server
+		if (proxy == null || proxy.port != port || !proxy.host)
+			return false;
+
+		// most hosts are saved already normalized, so normalizing is rarely needed
+		return proxy.host == host || SettingsOperation.normalizeProxyHost(proxy.host) == host;
+	}
+
+	/** Lower case host without IPv6 brackets, empty for null */
+	public static normalizeProxyHost(host: string): string {
+		if (host == null)
+			return '';
+		return String(host).toLowerCase().replace(/^\[|\]$/g, '');
+	}
+
 	public static sortProxyServers(proxyServers: ProxyServer[]) {
 		if (!proxyServers)
 			return;

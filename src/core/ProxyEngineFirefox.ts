@@ -230,14 +230,6 @@ export class ProxyEngineFirefox {
 							}
 
 							if (tabData.proxyServerFromRule) {
-								if (tabData.proxyServerFromRule.username)
-									// Requires authentication. Mark as special and store authentication info.
-									ProxyEngineSpecialRequests.setSpecialUrl(
-										`${tabData.proxyServerFromRule.host}:${tabData.proxyServerFromRule.port}`,
-										null,
-										tabData.proxyServerFromRule,
-									);
-
 								// changing the active proxy server
 								currentProxyServer = tabData.proxyServerFromRule;
 							}
@@ -331,11 +323,6 @@ export class ProxyEngineFirefox {
 					}
 
 					if (matchedRule.proxy) {
-						if (matchedRule.proxy.username)
-							// Requires authentication. Mark as special and store authentication info.
-							// TODO: use proxyAuthorizationHeader
-							ProxyEngineSpecialRequests.setSpecialUrl(`${matchedRule.proxy.host}:${matchedRule.proxy.port}`, null, matchedRule.proxy);
-
 						return ProxyEngineFirefox.getResultProxyInfo(matchedRule.proxy);
 					}
 
@@ -420,11 +407,6 @@ export class ProxyEngineFirefox {
 					}
 
 					if (matchedRule.proxy) {
-						if (matchedRule.proxy.username)
-							// Requires authentication. Mark as special and store authentication info.
-							// TODO: use proxyAuthorizationHeader
-							ProxyEngineSpecialRequests.setSpecialUrl(`${matchedRule.proxy.host}:${matchedRule.proxy.port}`, null, matchedRule.proxy);
-
 						return ProxyEngineFirefox.getResultProxyInfo(matchedRule.proxy);
 					}
 

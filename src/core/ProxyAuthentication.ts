@@ -16,8 +16,8 @@
  */
 import { api, environment } from "../lib/environment";
 import { Settings } from "./Settings";
-import { monitorUrlsSchemaFilter, SmartProfileType } from "./definitions";
-import { ProxyEngineSpecialRequests } from "./ProxyEngineSpecialRequests";
+import { SettingsOperation } from "./SettingsOperation";
+import { monitorUrlsSchemaFilter, ProxyServer, SmartProfileType } from "./definitions";
 import { DiagDebug } from "../lib/Debug";
 
 const apiLib = api;
@@ -54,7 +54,8 @@ export class ProxyAuthentication {
 		DiagDebug?.trace("onAuthRequiredChromeAsync start", requestDetails, 'asyncCallback:', asyncCallback);
 
 		if (!requestDetails.isProxy) {
-			asyncCallback({});
+			if (asyncCallback)
+				asyncCallback({});
 			return {};
 		}
 		let settingsActive = Settings.active;
@@ -70,13 +71,14 @@ export class ProxyAuthentication {
 			(activeProfile.profileType !== SmartProfileType.Direct) &&
 			(activeProfile.profileType !== SmartProfileType.SystemProxy);
 
+		// only the proxy that is asking gets credentials, and only its own
+		let proxy = ProxyAuthentication.findChallengerProxy(requestDetails.challenger);
+
 		if (applyAuthentication &&
-			currentProxy.username)
+			proxy?.username)
 			applyAuthentication = true;
 		else
 			applyAuthentication = false;
-
-		// TODO: find a way to proxy authentication for proxy selected in the rule
 
 		if (asyncCallback) {
 			// this is chrome
@@ -98,10 +100,10 @@ export class ProxyAuthentication {
 			// add this request to pending list
 			ProxyAuthentication.pendingRequests[requestDetails.requestId] = true;
 
-			DiagDebug?.trace("onAuthRequiredChromeAsync Auth.currentProxy", currentProxy, requestDetails, 'asyncCallback:', asyncCallback);
+			DiagDebug?.trace("onAuthRequiredChromeAsync Auth.proxy", proxy, requestDetails, 'asyncCallback:', asyncCallback);
 
 			asyncCallback({
-				authCredentials: { username: currentProxy.username, password: currentProxy.password }
+				authCredentials: { username: proxy.username, password: proxy.password }
 			});
 		} else {
 			// check if authentication is required
@@ -117,14 +119,16 @@ export class ProxyAuthentication {
 			// add this request to pending list
 			ProxyAuthentication.pendingRequests[requestDetails.requestId] = true;
 
-			DiagDebug?.trace("onAuthRequiredChromeAsync Auth.currentProxy", currentProxy, requestDetails, 'asyncCallback:', asyncCallback);
+			DiagDebug?.trace("onAuthRequiredChromeAsync Auth.proxy", proxy, requestDetails, 'asyncCallback:', asyncCallback);
 			return {
-				authCredentials: { username: currentProxy.username, password: currentProxy.password }
+				authCredentials: { username: proxy.username, password: proxy.password }
 			};
 		}
 	}
 
 	private static onAuthRequired(requestDetails: any): any {
+		DiagDebug?.trace("onAuthRequired start", requestDetails);
+
 		if (!requestDetails.isProxy) {
 			return {};
 		}
@@ -133,55 +137,40 @@ export class ProxyAuthentication {
 		if (ProxyAuthentication.pendingRequests[requestDetails.requestId]) {
 			return { cancel: true };
 		}
-		let settingsActive = Settings.active;
-		let activeProfile = settingsActive.activeProfile;
-		let applyAuthentication = (activeProfile != null) &&
-			(activeProfile.profileType !== SmartProfileType.Direct) &&
-			(activeProfile.profileType !== SmartProfileType.SystemProxy);
-		let currentProxy = settingsActive.currentProxyServer;
 
-		if (requestDetails.challenger) {
-			var serverHost = requestDetails.challenger.host + ":" + requestDetails.challenger.port;
-
-			let specialRequest = ProxyEngineSpecialRequests.retrieveSpecialUrlMode(serverHost, true);
-			if (specialRequest !== null) {
-
-				// value of `specialRequest.applyMode` is ignored, because this request is done by proxy handler itself
-
-				if (specialRequest.selectedProxy) {
-					// add this request to pending list
-					ProxyAuthentication.pendingRequests[requestDetails.requestId] = true;
-
-					return {
-						authCredentials: { username: specialRequest.selectedProxy.username, password: specialRequest.selectedProxy.password }
-					};
-				}
-			}
-		}
-
-		if (!currentProxy) {
-			return {};
-		}
-
-		if (applyAuthentication &&
-			currentProxy &&
-			currentProxy.username)
-			applyAuthentication = true;
-		else
-			applyAuthentication = false;
+		// Only the proxy that is asking gets credentials, and only its own.
+		// The active profile is not checked, the incognito profile or a special request may use a proxy while the active profile is Direct.
+		let proxy = ProxyAuthentication.findChallengerProxy(requestDetails.challenger);
 
 		// check if authentication is required
-		if (!applyAuthentication) {
+		if (!proxy?.username) {
 			return {};
 		}
 
 		// add this request to pending list
 		ProxyAuthentication.pendingRequests[requestDetails.requestId] = true;
 
+		DiagDebug?.trace("onAuthRequired Auth.proxy", proxy, requestDetails);
 		return {
-			authCredentials: { username: currentProxy.username, password: currentProxy.password }
+			authCredentials: { username: proxy.username, password: proxy.password }
 		};
 	}
+
+	/** Finds the user's proxy server that matches the challenger host:port. Current proxy comes first. */
+	private static findChallengerProxy(challenger: { host: string, port: number }): ProxyServer | null {
+		// normalized once, instead of for every proxy server compared
+		let host = SettingsOperation.normalizeProxyHost(challenger?.host);
+		let port = challenger?.port;
+		if (!host || port == null)
+			return null;
+
+		let currentProxy = Settings.active?.currentProxyServer;
+		if (SettingsOperation.isProxyServerHost(currentProxy, host, port))
+			return currentProxy;
+
+		return SettingsOperation.findProxyServerByHost(host, port, true);
+	}
+
 	private static onRequestFinished(requestDetails: any) {
 		delete ProxyAuthentication.pendingRequests[requestDetails.requestId];
 	}
