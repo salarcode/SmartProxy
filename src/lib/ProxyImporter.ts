@@ -120,6 +120,9 @@ export const ProxyImporter = {
 				return;
 			}
 
+			let parsedProxiesCount = parsedProxies.length;
+			parsedProxies = parsedProxies.filter(p => Utils.isValidProxyHost(p.host));
+
 			let importedProxies: ProxyServer[] = Utils.removeDuplicatesFunc(parsedProxies,
 				(item1: ProxyServer, item2: ProxyServer) => item1.host == item2.host &&
 					item1.port == item2.port &&
@@ -154,7 +157,7 @@ export const ProxyImporter = {
 				// Total ${appendedProxyCount} out of ${appendedProxyList.length} proxies are appended.<br>Don't forget to save the changes.
 				let message = api.i18n.getMessage("importerImportProxySuccess")
 					.replace("{0}", appendedProxyCount.toString())
-					.replace("{1}", importedProxies.length.toString());
+					.replace("{1}", parsedProxiesCount.toString());
 
 				if (success) {
 					// not need for any check, return straight away
@@ -170,7 +173,7 @@ export const ProxyImporter = {
 				// Total ${importedRuleList.length} out of ${parsedRuleList.length} proxies are imported.<br>Don't forget to save the changes.
 				let message = api.i18n.getMessage("importerImportProxySuccess")
 					.replace("{0}", importedProxies.length.toString())
-					.replace("{1}", parsedProxies.length.toString());
+					.replace("{1}", parsedProxiesCount.toString());
 
 				if (success) {
 					// not need for any check, return straight away
@@ -270,7 +273,7 @@ export const ProxyImporter = {
 
 				item.name = proxy["name"] || ((proxy["country"] ? `${proxy["country"]} - ` : '') + `${proxy["ip"]}:${proxy["port"]}`);
 				item.id = item.name; // id should be same as name, because id should be consistent between multiple reads
-				item.host = proxy["ip"];
+				item.host = typeof proxy["ip"] === 'string' ? proxy["ip"].trim() : proxy["ip"];
 				item.port = parseInt(proxy["port"]);
 				item.protocol = proxy["protocol"];
 				item.username = proxy["username"];

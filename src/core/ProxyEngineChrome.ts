@@ -97,7 +97,7 @@ const CompiledProxyRuleType = {
 	SearchDomainSubdomainAndPath: ${CompiledProxyRuleType.SearchDomainSubdomainAndPath}
 }
 const activeProfileType = +'${profileType}';
-const currentProxyServer = "${resultCurrentProxyServer}";
+const currentProxyServer = ${JSON.stringify(resultCurrentProxyServer)};
 const resultDirect = "DIRECT";
 const resultSystem = "SYSTEM";
 const verboseDiagnostics = ${(DiagDebug?.enabled == true)}; // set to true for verbose logs using chrome flag. https://support.google.com/chrome/a/answer/6271171?hl=en#zippy=%2Cview-network-data%2Cget-network-logs
@@ -453,7 +453,7 @@ function extractHostFromUrl(url) {
 				search = 'null';
 
 			if (rule.proxy) {
-				compiledRulesAsStringArray.push(`{search:${search},regex:${rule.regex?.toString() || 'null'},compiledRuleType:${rule.compiledRuleType},proxy:"${this.convertActiveProxyServer(rule.proxy)}"}`);
+				compiledRulesAsStringArray.push(`{search:${search},regex:${rule.regex?.toString() || 'null'},compiledRuleType:${rule.compiledRuleType},proxy:${JSON.stringify(this.convertActiveProxyServer(rule.proxy))}}`);
 			} else {
 				compiledRulesAsStringArray.push(`{search:${search},regex:${rule.regex?.toString() || 'null'},compiledRuleType:${rule.compiledRuleType}}`);
 			}

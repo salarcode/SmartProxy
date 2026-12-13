@@ -288,13 +288,13 @@ export class SubscriptionUpdater {
 						// This is like `setInterval`, but with an offset first invocation.
 						// And `clearInterval` also works on `setTimeout` IDs.
 						timerId = setTimeout(() => {
-							SubscriptionUpdater.readRulesSubscription(subscription);
+							SubscriptionUpdater.readRulesSubscriptionById(subscription.id);
 
 							// Start using `setInterval` from now on.
 							const intervalId = setInterval(
-								SubscriptionUpdater.readRulesSubscription,
+								SubscriptionUpdater.readRulesSubscriptionById,
 								interval,
-								subscription
+								subscription.id
 							);
 
 							// updating the reference
@@ -304,9 +304,9 @@ export class SubscriptionUpdater {
 					else {
 
 						timerId = setInterval(
-							SubscriptionUpdater.readRulesSubscription,
+							SubscriptionUpdater.readRulesSubscriptionById,
 							interval,
-							subscription
+							subscription.id
 						);
 					}
 
@@ -331,6 +331,17 @@ export class SubscriptionUpdater {
 			return true;
 		});
 		SubscriptionUpdater.rulesSubscriptionTimers = remainingTimers;
+	}
+
+	/** Used by the timers. The subscription object is replaced when the settings are changed or restored, so it should be found again */
+	private static readRulesSubscriptionById(subscriptionId: string) {
+		for (const profile of Settings.current.proxyProfiles) {
+			const subscription = profile.rulesSubscriptions?.find(item => item.id == subscriptionId);
+			if (subscription) {
+				SubscriptionUpdater.readRulesSubscription(subscription);
+				return;
+			}
+		}
 	}
 
 	private static readRulesSubscription(subscription: ProxyRulesSubscription) {

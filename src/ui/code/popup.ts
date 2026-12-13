@@ -708,7 +708,7 @@ export class popup {
 
 			if (!popup.activeProfile.profileTypeConfig.editable ||
 				!ProfileOperations.profileTypeSupportsRules(popup.activeProfile.profileType)) {
-				let message = api.i18n.getMessage("popupProfileTypeDoesNotSupportsRules").replace("{0}", popup.activeProfile.profileName);
+				let message = api.i18n.getMessage("popupProfileTypeDoesNotSupportsRules").replace("{0}", Utils.escapeHtmlSpecialChars(popup.activeProfile.profileName));
 				messageBox.error(message);
 				return;
 			}
@@ -735,12 +735,12 @@ export class popup {
 							if (result.success) {
 								popup.refreshActiveTabIfNeeded();
 								if (result.message) {
-									messageBox.success(result.message, 4000);
+									messageBox.success(Utils.escapeHtmlSpecialChars(result.message), 4000);
 									close = false;
 								}
 							}
 							else if (!result.success && result.message) {
-								messageBox.error(result.message);
+								messageBox.error(Utils.escapeHtmlSpecialChars(result.message));
 								close = false;
 							}
 						}
@@ -783,11 +783,11 @@ export class popup {
 							let result = response.result;
 							if (result) {
 								if (result.success && result.message) {
-									messageBox.success(result.message, 4000);
+									messageBox.success(Utils.escapeHtmlSpecialChars(result.message), 4000);
 									close = false;
 								}
 								else if (!result.success && result.message) {
-									messageBox.error(result.message);
+									messageBox.error(Utils.escapeHtmlSpecialChars(result.message));
 									close = false;
 								}
 							}

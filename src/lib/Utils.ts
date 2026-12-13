@@ -172,6 +172,46 @@ export class Utils {
 		return false;
 	}
 
+	public static isValidProxyHost(host: string): boolean {
+		if (!host || typeof host !== 'string')
+			return false;
+
+		// The URL parser silently strips tab/newline and trims control chars/spaces, so check them first.
+		// It also accepts ";", which separates the entries of a PAC result and would allow adding a "DIRECT" fallback.
+		if (/[\x00-\x20\x7f;]/.test(host))
+			return false;
+
+		let hostForUrl = host;
+		// bare IPv6 address
+		if (hostForUrl.includes(':') && !hostForUrl.startsWith('['))
+			hostForUrl = `[${hostForUrl}]`;
+
+		try {
+			// The fixed port ':1' reveals if the input spilled past the host part (e.g. 'host:80', 'host/x', 'user@host')
+			const url = new URL(`http://${hostForUrl}:1/`);
+			return url.hostname !== '' &&
+				url.port === '1' &&
+				url.pathname === '/' &&
+				!url.username &&
+				!url.password &&
+				!url.search &&
+				!url.hash;
+		} catch {
+			return false;
+		}
+	}
+
+	public static escapeHtmlSpecialChars(value: any): string {
+		if (value == null)
+			return '';
+		return String(value)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
+	}
+
 	public static isIPRelaxed(address: string): boolean {
 		if (!address) return false;
 

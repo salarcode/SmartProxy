@@ -194,7 +194,8 @@ export class proxyable {
 				{
 					name: "url", data: "url", title: api.i18n.getMessage("proxyableGridColUrl"), className: "grid-ellipsis-text-cell", width: '60%',
 					render: function (data: any, type: any, row: ProxyableLogDataType): string {
-						return `<a class='wordwrap-anywhere grid-ellipsis-text-link' href="${data}" target="_blank">${data}</a>`;
+						const url = Utils.escapeHtmlSpecialChars(data);
+						return `<a class='wordwrap-anywhere grid-ellipsis-text-link' href="${url}" target="_blank">${url}</a>`;
 					},
 				},
 				{
@@ -218,13 +219,15 @@ export class proxyable {
 				{
 					name: "ruleHostName", data: "ruleHostName", title: api.i18n.getMessage("proxyableGridColRuleHost"), className: 'grid-status-col-text grid-col-nowrap vertical-align-middle',
 					render: function (data: any, type: any, row: ProxyableLogDataType): string {
-						return `<div class='wordwrap-anywhere grid-col-maxwidth-100' title="${data}">${data || ''}</div>`;
+						const text = Utils.escapeHtmlSpecialChars(data);
+						return `<div class='wordwrap-anywhere grid-col-maxwidth-100' title="${text}">${text}</div>`;
 					}
 				},
 				{
 					name: "rulePatternText", data: "rulePatternText", title: api.i18n.getMessage("proxyableGridColRulePattern"), className: "grid-status-col-text grid-col-nowrap vertical-align-middle",
 					render: function (data: any, type: any, row: ProxyableLogDataType): string {
-						return `<div class='wordwrap-anywhere grid-col-maxwidth-100' title="${data}">${data || ''}</div>`;
+						const text = Utils.escapeHtmlSpecialChars(data);
+						return `<div class='wordwrap-anywhere grid-col-maxwidth-100' title="${text}">${text}</div>`;
 					}
 				},
 				{
@@ -248,7 +251,7 @@ export class proxyable {
 				return `<small class="grid-status-col-text grid-col-maxwidth-100 grid-col-nowrap">${api.i18n.getMessage("proxyableSubscriptionRule")}</small>`;
 			}
 			if (row.ruleId) {
-				return `<button id='btnDisable' data-domain="${row.ruleHostName}" data-ruleId="${row.ruleId}" class="btn btn-sm btn-danger whitespace-nowrap">
+				return `<button id='btnDisable' data-domain="${Utils.escapeHtmlSpecialChars(row.ruleHostName)}" data-ruleId="${row.ruleId}" class="btn btn-sm btn-danger whitespace-nowrap">
 						<i class="fa fa-times" aria-hidden="true"></i> ${api.i18n.getMessage("proxyableDisableButton")}</button>`;
 			}
 			else {
@@ -278,8 +281,9 @@ export class proxyable {
 					subdomainContainer.empty();
 
 					for (let domain of subDomains) {
-						let domainElement = jQuery(`<li><a class="dropdown-item" data-domain="${domain}" href="#"><small>${api.i18n.getMessage("proxyableEnableButtonDomain")} 
-													<b class='font-url'>${domain}</b></small></a></li>`);
+						const safeDomain = Utils.escapeHtmlSpecialChars(domain);
+						let domainElement = jQuery(`<li><a class="dropdown-item" data-domain="${safeDomain}" href="#"><small>${api.i18n.getMessage("proxyableEnableButtonDomain")}
+													<b class='font-url'>${safeDomain}</b></small></a></li>`);
 
 						subdomainContainer.append(domainElement);
 					}
@@ -374,7 +378,7 @@ export class proxyable {
 
 		let gridRow = proxyable.grdProxyable.row(element.parents('tr'));
 
-		messageBox.confirm(`${api.i18n.getMessage("proxyableCreateRuleConfirm")} <b>'${domain}'</b>?`,
+		messageBox.confirm(`${api.i18n.getMessage("proxyableCreateRuleConfirm")} <b>'${Utils.escapeHtmlSpecialChars(domain)}'</b>?`,
 			() => {
 				proxyable.toggleProxyableRequest(domain, null, ruleId, gridRow);
 			});
@@ -389,7 +393,7 @@ export class proxyable {
 
 		let gridRow = proxyable.grdProxyable.row(element.parents('tr'));
 
-		messageBox.confirm(`${api.i18n.getMessage("proxyableDeleteRuleConfirm")} <b>'${domain}'</b>?`,
+		messageBox.confirm(`${api.i18n.getMessage("proxyableDeleteRuleConfirm")} <b>'${Utils.escapeHtmlSpecialChars(domain)}'</b>?`,
 			() => {
 				proxyable.toggleProxyableRequest(null, domain, ruleId, gridRow);
 			});
@@ -410,7 +414,7 @@ export class proxyable {
 
 				if (response.success) {
 					if (response.message) {
-						messageBox.success(response.message);
+						messageBox.success(Utils.escapeHtmlSpecialChars(response.message));
 					}
 					if (gridRow) {
 						var rowData: ProxyableLogDataType = gridRow.data();
@@ -437,7 +441,7 @@ export class proxyable {
 
 				} else {
 					if (response.message)
-						messageBox.error(response.message);
+						messageBox.error(Utils.escapeHtmlSpecialChars(response.message));
 				}
 			});
 	}

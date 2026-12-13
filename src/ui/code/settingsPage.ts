@@ -282,19 +282,22 @@ export class settingsPage {
 				{
 					name: "name", data: "name", title: api.i18n.getMessage("settingsServersGridColName"),
 					render: (data, type, row: ProxyServer) => {
-						return `<i class="fas fa-bars fa-xs px-2 cursor-move"></i>  ` + (row.name || '')
+						return `<i class="fas fa-bars fa-xs px-2 cursor-move"></i>  ` + Utils.escapeHtmlSpecialChars(row.name)
 					},
 					orderable: false,
 					responsivePriority: 1
 				},
 				{
-					name: "protocol", data: "protocol", title: api.i18n.getMessage("settingsServersGridColProtocol"), orderable: false
+					name: "protocol", data: "protocol", title: api.i18n.getMessage("settingsServersGridColProtocol"), orderable: false,
+					render: (data) => Utils.escapeHtmlSpecialChars(data)
 				},
 				{
-					name: "host", data: "host", title: api.i18n.getMessage("settingsServersGridColServer"), orderable: false
+					name: "host", data: "host", title: api.i18n.getMessage("settingsServersGridColServer"), orderable: false,
+					render: (data) => Utils.escapeHtmlSpecialChars(data)
 				},
 				{
-					name: "port", data: "port", type: "num", title: api.i18n.getMessage("settingsServersGridColPort"), orderable: false
+					name: "port", data: "port", type: "num", title: api.i18n.getMessage("settingsServersGridColPort"), orderable: false,
+					render: (data) => Utils.escapeHtmlSpecialChars(data)
 				},
 				{
 					"width": "70px",
@@ -336,16 +339,17 @@ export class settingsPage {
 			columns: [
 				{
 					name: "name", data: "name", title: api.i18n.getMessage("settingsServerSubscriptionsGridColName"),
+					render: (data) => Utils.escapeHtmlSpecialChars(data),
 					responsivePriority: 1
 				},
 				{
 					name: "url", data: "url", title: api.i18n.getMessage("settingsServerSubscriptionsGridColUrl"),
 					responsivePriority: 3,
 					render: (data, type, row: ProxyServerSubscription) => {
-						let render = row.url;
+						let render = Utils.escapeHtmlSpecialChars(row.url);
 						let stats = row.stats;
 						if (stats) {
-							let status = SubscriptionStats.ToString(stats);
+							let status = Utils.escapeHtmlSpecialChars(SubscriptionStats.ToString(stats));
 
 							if (row.stats.lastStatus) {
 								render += ` <div id='btnServerSubscriptionsViewStats' title='${status}' class='cursor-pointer float-end'><i class="fas fa-check-circle text-success"></i></div> `;
@@ -540,7 +544,7 @@ export class settingsPage {
 		// Show sync error banner if there's a persisted error
 		let syncLastError = currentSettings.syncLastError;
 		if (syncLastError) {
-			let errorMessage = api.i18n.getMessage("settingsGeneralSyncLastFailure") + syncLastError;
+			let errorMessage = api.i18n.getMessage("settingsGeneralSyncLastFailure") + Utils.escapeHtmlSpecialChars(syncLastError);
 			messageBox.error(errorMessage, 0);
 		}
 
@@ -1600,7 +1604,7 @@ export class settingsPage {
 		profileTab.addClass('tab-smart-profile-item');
 		if (isNewProfile)
 			profileTab.addClass('tab-new-unsaved-smart-profile-item');
-		profileTab.find("#lblProfileName").html(profile.profileName + ` <i class="fas fa-pencil-alt fa-xs"></i>`);
+		profileTab.find("#lblProfileName").text(profile.profileName).append(` <i class="fas fa-pencil-alt fa-xs"></i>`);
 		profileTab.find("#txtSmartProfileName").val(profile.profileName);
 		profileTab.find("#lblProfileType").text(getSmartProfileTypeName(profile.profileType));
 		profileTab.find("#lblProfileTypeIcon").addClass(getSmartProfileTypeIcon(profile.profileType));
@@ -1703,14 +1707,16 @@ export class settingsPage {
 			{
 				name: "ruleType", data: "ruleTypeName", title: api.i18n.getMessage("settingsRulesGridColRuleType"), responsivePriority: 3,
 				render: (data, type, row: ProxyRule) => {
-					return `<i class="fas fa-bars fa-xs px-2 cursor-move"></i>  ` + (row.ruleTypeName || '')
+					return `<i class="fas fa-bars fa-xs px-2 cursor-move"></i>  ` + Utils.escapeHtmlSpecialChars(row.ruleTypeName)
 				},
 			},
 			{
-				name: "hostName", data: "hostName", title: api.i18n.getMessage("settingsRulesGridColSource"), responsivePriority: 1
+				name: "hostName", data: "hostName", title: api.i18n.getMessage("settingsRulesGridColSource"), responsivePriority: 1,
+				render: (data) => Utils.escapeHtmlSpecialChars(data)
 			},
 			{
-				name: "rule", data: "rule", title: api.i18n.getMessage("settingsRulesGridColRule")
+				name: "rule", data: "rule", title: api.i18n.getMessage("settingsRulesGridColRule"),
+				render: (data) => Utils.escapeHtmlSpecialChars(data)
 			},
 			{
 				name: "enabled", data: "enabled", title: api.i18n.getMessage("settingsRulesGridColEnabled"),
@@ -1730,7 +1736,8 @@ export class settingsPage {
 			},
 			{
 				name: "proxy", data: "proxyName", title: api.i18n.getMessage("settingsRulesGridColProxy"),
-				defaultContent: api.i18n.getMessage("settingsRulesProxyDefault")
+				defaultContent: api.i18n.getMessage("settingsRulesProxyDefault"),
+				render: (data) => data ? Utils.escapeHtmlSpecialChars(data) : api.i18n.getMessage("settingsRulesProxyDefault")
 			},
 			{
 				"width": "60px",
@@ -1811,16 +1818,17 @@ export class settingsPage {
 			columns: [
 				{
 					name: "name", data: "name", title: api.i18n.getMessage("settingsRulesSubscriptionsGridColName"),
+					render: (data) => Utils.escapeHtmlSpecialChars(data),
 					responsivePriority: 1
 				},
 				{
 					name: "url", data: "url", className: "text-break-word", title: api.i18n.getMessage("settingsRulesSubscriptionsGridColUrl"),
 					responsivePriority: 3,
 					render: (data, type, row: ProxyRulesSubscription) => {
-						let render = row.url;
+						let render = Utils.escapeHtmlSpecialChars(row.url);
 						let stats = row.stats;
 						if (stats) {
-							let status = SubscriptionStats.ToString(stats);
+							let status = Utils.escapeHtmlSpecialChars(SubscriptionStats.ToString(stats));
 
 							if (row.stats.lastStatus) {
 								render += ` <div id='btnRuleSubscriptionsViewStats' title='${status}' class='cursor-pointer float-end'><i class="fas fa-check-circle text-success"></i></div> `;
@@ -2499,7 +2507,7 @@ export class settingsPage {
 					if (response.success) {
 						messageBox.success(api.i18n.getMessage("settingsGeneralBrowserSyncBackupNowSuccess"));
 					} else if (!response.success) {
-						messageBox.error(api.i18n.getMessage("settingsGeneralBrowserSyncBackupNowFailed") + " " + response.message);
+						messageBox.error(api.i18n.getMessage("settingsGeneralBrowserSyncBackupNowFailed") + " " + Utils.escapeHtmlSpecialChars(response.message));
 					}
 				}
 			);
@@ -2530,7 +2538,7 @@ export class settingsPage {
 						messageBox.success(api.i18n.getMessage("settingsGeneralWebDavBackupNowSuccess"));
 					} else if (!response.success) {
 						// WebDav backup failed: 
-						messageBox.error(api.i18n.getMessage("settingsGeneralWebDavBackupNowFailed") + " " + response.message);
+						messageBox.error(api.i18n.getMessage("settingsGeneralWebDavBackupNowFailed") + " " + Utils.escapeHtmlSpecialChars(response.message));
 					}
 				}
 			);
@@ -2566,7 +2574,7 @@ export class settingsPage {
 								setTimeout(() => window.location.reload(), 1000);
 							} else if (!response.success) {
 								// WebDav restore failed: 
-								messageBox.error(api.i18n.getMessage("settingsGeneralWebDavRestoreNowFailed") + " " + response.message);
+								messageBox.error(api.i18n.getMessage("settingsGeneralWebDavRestoreNowFailed") + " " + Utils.escapeHtmlSpecialChars(response.message));
 							}
 						}
 					);
@@ -2787,6 +2795,10 @@ export class settingsPage {
 			// ------------------
 			if (!serverInputInfo.host) {
 				messageBox.error(api.i18n.getMessage("settingsServerServerAddressIsEmpty"));
+				return;
+			}
+			if (!Utils.isValidProxyHost(serverInputInfo.host)) {
+				messageBox.error(api.i18n.getMessage("settingsServerHostInvalid").replace("{0}", Utils.escapeHtmlSpecialChars(`${serverInputInfo.host}:${serverInputInfo.port}`)));
 				return;
 			}
 			if (!serverInputInfo.port || serverInputInfo.port <= 0 || serverInputInfo.port > 65535) {
@@ -3666,7 +3678,7 @@ export class settingsPage {
 		onServerSubscriptionViewStatsClick(e: any) {
 			let status = e.currentTarget?.title;
 			if (status) {
-				status = status.replaceAll('\r\n', '<br\>').replaceAll('\n', '<br\>');
+				status = Utils.escapeHtmlSpecialChars(status).replaceAll('\r\n', '<br\>').replaceAll('\n', '<br\>');
 				messageBox.info(status);
 			}
 		},
@@ -4033,7 +4045,7 @@ export class settingsPage {
 		onRulesSubscriptionViewStatsClick(pageProfile: SettingsPageSmartProfile, e: any) {
 			let status = e.currentTarget?.title;
 			if (status) {
-				status = status.replaceAll('\r\n', '<br\>').replaceAll('\n', '<br\>');
+				status = Utils.escapeHtmlSpecialChars(status).replaceAll('\r\n', '<br\>').replaceAll('\n', '<br\>');
 				messageBox.info(status);
 			}
 		},
