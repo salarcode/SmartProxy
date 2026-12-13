@@ -394,7 +394,7 @@ export class SettingsConfig implements Cloneable {
 		this.activeProfileId = source.activeProfileId;
 
 		let copyProxyServers: ProxyServer[] = [];
-		for (const sourceProxy of source.proxyProfiles) {
+		for (const sourceProxy of source.proxyServers) {
 			let copyProxy = new ProxyServer();
 			copyProxy.CopyFrom(sourceProxy);
 
@@ -732,6 +732,7 @@ export class GeneralOptions implements Cloneable, Comparable {
 			this.deleteRuleWhenDisabledFromPopup = source['deleteRuleWhenDisabledFromPopup'] == true ? true : false;
 		if (source['proxyPerOrigin'] != null) this.proxyPerOrigin = source['proxyPerOrigin'] == true ? true : false;
 		if (source['bypassPerOrigin'] != null) this.bypassPerOrigin = source['bypassPerOrigin'] == true ? true : false;
+		this.activeIncognitoProfileId = source['activeIncognitoProfileId'];
 		if (source['enableShortcuts'] != null) this.enableShortcuts = source['enableShortcuts'] == true ? true : false;
 		if (source['shortcutNotification'] != null)
 			this.shortcutNotification = source['shortcutNotification'] == true ? true : false;
@@ -1219,7 +1220,8 @@ export class ProxyServerSubscription implements Cloneable {
 
 	public isValid(): boolean {
 
-		if (!this.name || !this.url || !this.proxyProtocol || !this.format)
+		// `proxyProtocol` is optional, HTTP is used when it is empty. `format` of plain text is zero
+		if (!this.name || !this.url || this.format == null)
 			return false;
 		return true;
 	}

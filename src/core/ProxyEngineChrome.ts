@@ -193,7 +193,7 @@ function FindProxyForURL(url, host, noDiagnostics) {
 		/**
 		 * Generate result for matched whitelist rule
 		 */
-		const makeResultForWhitelistRule = () => {
+		function makeResultForWhitelistRule() {
 			return resultDirect;
 		}
 
