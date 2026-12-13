@@ -217,10 +217,10 @@
 		"message": "Actualizado a {0}"
 	},
 	"settingsAffiliateAdTitle": {
-		"message": "AvaProxy: ejecuta servidores VPN en hosting compartido"
+		"message": "AvaProxy: aloja tu propio VPN en cualquier lugar, incluso en hosting compartido"
 	},
 	"settingsAffiliateAdDescription": {
-		"message": "Implementa servidores VPN resistentes a la censura en hosting compartido economico. No se requiere VPS. Gratis para usar."
+		"message": "Resistente a la censura, sin necesidad de VPS y gratis para empezar."
 	},
 	"settingsTabAboutDescription": {
 		"message": "Usa patrones para automáticamente definir reglas para Proxificar tu experiencia web. Con Proxy inteligente, no necesitas cambiar manualmente el Proxy y encenderlo y apagarlo. Puedes agregar tus sitios web deseados a la lista de las reglas del Proxy con sólo un click. Luego de eso, cuando visites ese sitio web específico, Proxy Inteligente actuará y toda tu data para el sitio web será transferida por el proxy, sin hacer nada."

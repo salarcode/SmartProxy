@@ -217,10 +217,10 @@
 		"message": "Aggiornato A {0}"
 	},
 	"settingsAffiliateAdTitle": {
-		"message": "AvaProxy: esegui server VPN su hosting condiviso"
+		"message": "AvaProxy: ospita il tuo VPN ovunque, anche su hosting condiviso"
 	},
 	"settingsAffiliateAdDescription": {
-		"message": "Distribuisci server VPN resistenti alla censura su hosting condiviso economico. Nessun VPS richiesto. Gratuito da usare."
+		"message": "Resistente alla censura, senza bisogno di VPS e gratuito per iniziare."
 	},
 	"settingsTabAboutDescription": {
 		"message": "Utilizzare i proxy non può essere più facile con SmartProxy. Pensalo come una soluzione da configurare una volta e dimenticare. Con SmartProxy non è necessario modificare manualmente il proxy o accenderlo e spegnerlo. Tutto quello che devi fare è dire a SmartProxy che vuoi abilitare il proxy per il tuo sito web desiderato con un solo clic. Dopo di che, quando visiti quel sito specifico, SmartProxy agirà e tutti i tuoi dati per quel sito web verranno trasferiti attraverso il proxy, senza che tu faccia nulla."
