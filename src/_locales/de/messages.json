@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "Bei Verwendung von SOCKS 5 DNS-Anfragen durch Proxy leiten"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "Für mehr DNS-Privatsphäre stellen Sie DNS über HTTPS in Firefox auf „Benutzerdefiniert“ und aktivieren Sie „Immer warnen, wenn kein sicheres DNS verfügbar ist“."
+	},
 	"settingsServersUsername": {
 		"message": "Benutzername"
 	},

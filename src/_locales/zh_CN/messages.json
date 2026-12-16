@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "使用 SOCKS 5 时代理 DNS"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "为提升 DNS 隐私，请将 Firefox 的“基于 HTTPS 的 DNS”设为“自定义”并勾选“安全 DNS 不可用时发出警告”。"
+	},
 	"settingsServersUsername": {
 		"message": "用户名"
 	},

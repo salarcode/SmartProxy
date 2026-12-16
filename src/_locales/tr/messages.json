@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "SOCKS 5 kullanırken DNS bağlantılarını Proxy'le"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "Daha iyi DNS gizliliği için Firefox'ta HTTPS üzerinden DNS ayarını \"Özel\" yapın ve \"Güvenli DNS kullanılamazsa beni her zaman uyar\" seçeneğini işaretleyin."
+	},
 	"settingsServersUsername": {
 		"message": "Kullanıcı adı"
 	},

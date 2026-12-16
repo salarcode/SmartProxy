@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "Proxy DNS when using SOCKS 5"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "For better DNS privacy, set Firefox DNS over HTTPS to \"Custom\" and check \"Always warn me if secure DNS isn't available\"."
+	},
 	"settingsServersUsername": {
 		"message": "Username"
 	},

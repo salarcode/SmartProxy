@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "استخدام DNS عبر البروكسي عند استخدام SOCKS 5"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "لتحسين خصوصية DNS، اضبط DNS عبر HTTPS في Firefox على \"مخصّص\" وفعّل \"أبلغني دائمًا إذا لم يكن DNS الآمن متاحًا\"."
+	},
 	"settingsServersUsername": {
 		"message": "اسم المستخدم"
 	},

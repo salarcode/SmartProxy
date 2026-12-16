@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "Proxy DNS saat menggunakan SOCKS 5"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "Untuk privasi DNS yang lebih baik, atur DNS melalui HTTPS di Firefox ke \"Custom\" dan centang \"Always warn me if secure DNS isn't available\"."
+	},
 	"settingsServersUsername": {
 		"message": "Nama pengguna"
 	},

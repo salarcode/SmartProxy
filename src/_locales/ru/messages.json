@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "DNS через прокси при использовании SOCKS v5"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "Для большей приватности DNS установите в Firefox DNS через HTTPS на «Персональная» и включите «Всегда предупреждать, если безопасный DNS недоступен»."
+	},
 	"settingsServersUsername": {
 		"message": "Имя пользователя:"
 	},

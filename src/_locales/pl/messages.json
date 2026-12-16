@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "Proxy DNS podczas używania SOCKS 5"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "Aby zwiększyć prywatność DNS, ustaw DNS poprzez HTTPS w Firefoksie na „Własne ustawienia” i zaznacz „Zawsze ostrzega, jeśli zabezpieczony serwer DNS jest niedostępny”."
+	},
 	"settingsServersUsername": {
 		"message": "Nazwa użytkownika"
 	},

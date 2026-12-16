@@ -699,6 +699,9 @@
 	"settingsServersProxyDNS": {
 		"message": "اعمال پروکسی به درخواست DNS اگر پروتوکل Socks 5 باشد"
 	},
+	"settingsServersFirefoxDnsPrivacyHint": {
+		"message": "برای حریم خصوصی بهتر DNS، گزینه DNS روی HTTPS فایرفاکس را روی «سفارشی» بگذارید و «در صورت در دسترس نبودن DNS امن همیشه به من هشدار بده» را فعال کنید."
+	},
 	"settingsServersUsername": {
 		"message": "نام کاربری"
 	},
