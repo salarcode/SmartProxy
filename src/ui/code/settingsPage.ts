@@ -605,8 +605,8 @@ export class settingsPage {
 				for (let proxyServer of subscription.proxies) {
 
 					if (dontIncludeAuthServers && proxyServer.username)
-						// exit loop
-						return;
+						// skip this server
+						continue;
 
 					const flagEmoji = CountryCode.getCountryFlagEmoji(proxyServer.countryCode);
 					let displayName = `${flagEmoji} ${proxyServer.name}`;
@@ -2695,7 +2695,7 @@ export class settingsPage {
 			// ---
 			modal.modal("hide");
 		},
-		onChangeActiveProxyServer() {
+		onChangeActiveProxyServer(event?: any) {
 			let proxyServerId = jq("#cmbActiveProxyServer").val();
 			if (proxyServerId) {
 				let server = settingsPage.findProxyServerById(proxyServerId);
@@ -2703,7 +2703,10 @@ export class settingsPage {
 				if (server) {
 					// this can be null
 					settingsPage.currentSettings.defaultProxyServerId = server.id;
-					settingsPage.changeTracking.activeProxy = true;
+
+					// the list selects its first item itself when reloaded, that is not a user change
+					if (event?.originalEvent?.isTrusted)
+						settingsPage.changeTracking.activeProxy = true;
 				}
 				else {
 					Debug.warn("Settings> Selected ActiveProxyServer ID not found!");
