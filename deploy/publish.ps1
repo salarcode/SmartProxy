@@ -8,7 +8,8 @@
         SmartProxy-<ver>-sources.zip           (attached to the Firefox submissions)
         SmartProxy-<ver>-notes.txt             (release notes)
     Optional: review-notes.txt next to this script   (notes for the AMO reviewers, build instructions etc.)
-    Credentials: secrets.ps1 next to this script (see secrets.example.ps1) or environment variables.
+    Credentials: secrets.<store>.ps1 next to this script, e.g. secrets.chrome.ps1 (see secrets.<store>.example.ps1).
+    A shared secrets.ps1 (see secrets.example.ps1) or environment variables also work, the store file wins.
 
     Needs PowerShell 7+. Use -DryRun first, it checks everything and calls no store.
 
@@ -69,6 +70,13 @@ $secretsFile = Join-Path $PSScriptRoot 'secrets.ps1'
 if (Test-Path $secretsFile) { . $secretsFile }
 
 # ---------------------------------------------------------------- helpers
+
+# Loads secrets.<store>.ps1 if it exists. Both Firefox stores use the same variable names,
+# so this must run again right before each store is published.
+function Import-StoreSecrets([string]$Store) {
+    $file = Join-Path $PSScriptRoot "secrets.$Store.ps1"
+    if (Test-Path $file) { . $file }
+}
 
 function Get-Env([string]$Name, [string]$Default = '') {
     $v = [Environment]::GetEnvironmentVariable($Name)
@@ -247,6 +255,7 @@ foreach ($s in $Stores) {
     $storeInfo[$s].Path = $zip
     $m = Get-ZipManifest $zip
     if ($m.version -ne $Version) { $problems += "[$s] manifest version is $($m.version), expected $Version" }
+    Import-StoreSecrets $s
     foreach ($e in $storeInfo[$s].Env) { if (-not (Get-Env $e)) { $problems += "[$s] missing credential: $e" } }
 }
 if ($problems) { $problems | ForEach-Object { Write-Warning $_ }; throw 'Fix the problems above first.' }
@@ -274,6 +283,7 @@ foreach ($s in $Stores) {
     Write-Host "== $s"
     $pack = @{ Zip = $storeInfo[$s].Path; Sources = $sourcesZip; ReleaseNotes = $releaseNotes; ApprovalNotes = $approvalNotes }
     try {
+        Import-StoreSecrets $s
         switch ($s) {
             'firefox' { Publish-Amo $pack $AmoFirefoxGuid 'listed' '' }
             'firefox-unlisted' { Publish-Amo $pack $AmoUnlistedGuid 'unlisted' (Join-Path $ReleaseDir "SmartProxy-v$Version-firefox-unlisted.xpi") }
