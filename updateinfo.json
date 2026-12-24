@@ -1,6 +1,6 @@
 {
 	"latestVersion": {
-		"version": "2.4.3",
+		"version": "2.5",
 		"versionName": "2.4.3",
 		"downloadPage": "https://github.com/salarcode/SmartProxy/releases"
 	},
@@ -31,7 +31,7 @@
 		},
 		"Edge": {
 			"latestVersion": {
-				"version": "2.4.3",
+				"version": "2.5",
 				"versionName": "2.4.3",
 				"downloadPage": "https://microsoftedge.microsoft.com/addons/detail/canbjhbbhfggbdfgpddpnckdjgfcbnpb"
 			}
