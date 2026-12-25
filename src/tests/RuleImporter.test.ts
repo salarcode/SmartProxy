@@ -1,5 +1,5 @@
-import { externalAppRuleParser } from '../lib/RuleImporter';
-import { CompiledProxyRuleType } from '../core/definitions';
+import { externalAppRuleParser, RuleImporter } from '../lib/RuleImporter';
+import { CompiledProxyRuleType, ExternalRulesFormat } from '../core/definitions';
 import { Utils } from '../lib/Utils';
 
 describe('externalAppRuleParser.GFWList', () => {
@@ -585,6 +585,69 @@ H: google.com`;
       expect(rule.importedRuleType).toBe(CompiledProxyRuleType.RegexUrl);
       expect(rule.regex).toBeTruthy();
       expect(rule.name).toBe('*.example.com');
+    });
+  });
+
+  describe('direct rules', () => {
+    function importSwitchy(text: string) {
+      let lists: any;
+      RuleImporter.importRulesBatch({ format: ExternalRulesFormat.SwitchyOmega } as any, text, null, false, null,
+        (result: any) => lists = result.rules);
+
+      return {
+        blackList: lists.blackList.map((rule: any) => rule.name),
+        whiteList: lists.whiteList.map((rule: any) => rule.name),
+      };
+    }
+
+    it('should return the `!` rules as white-list', () => {
+      const lists = importSwitchy(`[SwitchyOmega Conditions]
+; Require: SwitchyOmega >= 2.3.2
+
+*.youtube.com
+UrlWildcard: *google*
+!*.github.com
+!UrlWildcard: *://localhost.com/*`);
+
+      expect(lists.blackList).toEqual(['*.youtube.com', 'UrlWildcard: *google*']);
+      expect(lists.whiteList).toEqual(['!*.github.com', '!UrlWildcard: *://localhost.com/*']);
+    });
+
+    it('should return the `+direct` rules as white-list and skip the direct default', () => {
+      const lists = importSwitchy(`[SwitchyOmega Conditions]
+@with result
+
+internal.example.com +direct
+*.example.com +proxy
+*.example.org +ss
+
+* +direct`);
+
+      expect(lists.blackList).toEqual(['*.example.com', '*.example.org']);
+      expect(lists.whiteList).toEqual(['internal.example.com']);
+    });
+
+    it('should keep the default when it is a proxy', () => {
+      const lists = importSwitchy(`[SwitchyOmega Conditions]
+@with result
+
+*.example.com +direct
+
+* +proxy`);
+
+      expect(lists.blackList).toEqual(['*']);
+      expect(lists.whiteList).toEqual(['*.example.com']);
+    });
+
+    it('should return the `!` rules of the legacy format as white-list', () => {
+      const lists = importSwitchy(`#BEGIN
+[Wildcard]
+*.example.com/*
+!*://internal.example.com/*
+#END`);
+
+      expect(lists.blackList).toEqual(['*.example.com/*']);
+      expect(lists.whiteList).toEqual(['!*://internal.example.com/*']);
     });
   });
 });
