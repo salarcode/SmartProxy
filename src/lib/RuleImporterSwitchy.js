@@ -1775,6 +1775,7 @@ let SwitchyCompiler = {
 					rule = rules[i];
 					let c = Conditions.compile(rule.condition);
 					c.source = rule.source;
+					c.profileName = rule.profileName;
 					compiled.push(c);
 				}
 				return {

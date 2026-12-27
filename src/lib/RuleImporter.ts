@@ -157,10 +157,10 @@ export const RuleImporter = {
 					if (fail) fail();
 					return;
 				}
-				let blackListRules = externalAppRuleParser.Switchy.convertToProxyRule(switchyRules.compiled);
+				let switchyLists = externalAppRuleParser.Switchy.splitByResult(switchyRules.compiled);
 				rules = {
-					blackList: blackListRules,
-					whiteList: [],
+					blackList: externalAppRuleParser.Switchy.convertToProxyRule(switchyLists.proxied),
+					whiteList: externalAppRuleParser.Switchy.convertToProxyRule(switchyLists.direct),
 				};
 			} else {
 				if (fail) fail();
@@ -923,6 +923,16 @@ export const externalAppRuleParser = {
 				rules: parsedRules,
 			});
 			return compiledRules;
+		},
+		/** Separates the direct rules (`!rule`, or `rule +direct` in a list that is `@with result`) from the proxied ones */
+		splitByResult(switchyCompiled: any[]): { proxied: any[]; direct: any[] } {
+			let isDirect = (rule: any) => rule.profileName == 'direct' || rule.profileName == 'default-profile-name';
+
+			return {
+				proxied: switchyCompiled.filter((rule) => !isDirect(rule)),
+				// `*` is only the default of the list, as a white-list rule it would match everything
+				direct: switchyCompiled.filter((rule) => isDirect(rule) && !/^!?\*$/.test(rule.source)),
+			};
 		},
 		convertToSubscriptionProxyRule(switchyCompiled: any[]): SubscriptionProxyRule[] {
 			if (!switchyCompiled || !switchyCompiled.length) return [];
