@@ -7,7 +7,7 @@
 	"browsers": {
 		"Chrome": {
 			"latestVersion": {
-				"version": "2.4.3",
+				"version": "2.5",
 				"versionName": "2.4.3",
 				"downloadPage": "https://chrome.google.com/webstore/detail/smartproxy/jogcnplbkgkfdakgdenhlpcfhjioidoj"
 			}
