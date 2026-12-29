@@ -66,6 +66,20 @@ describe('Utils.ipCidrNotationToRegExp', () => {
     expect(r.test('::1')).toBe(false);
   });
 
+  test.each([
+    ['fe80::', '10', ['fe80::1', 'febf:ffff::1'], ['::1', 'fe7f::1', 'fec0::1', '2001:db8::1']],
+    ['fc00::', '7', ['fc00::1', 'fdff::1'], ['fbff::1', 'fe00::1']],
+    ['2001:db8::', '29', ['2001:db8::1', '2001:dbf::1'], ['2001:db7::1', '2001:dc0::1']],
+    ['::8', '125', ['::8', '::f'], ['::7', '::10']],
+    ['::2', '127', ['::2', '::3'], ['::1', '::4']],
+  ])('IPv6 %s/%s with a partial group matches only its range', (ip: string, prefix: string, matches: string[], notMatches: string[]) => {
+    const r = Utils.ipCidrNotationToRegExp(ip, prefix);
+    const isMatch = (address: string) => r.test(Utils.normalizeIpForMatching(address));
+
+    expect(matches.filter(address => !isMatch(address))).toEqual([]);
+    expect(notMatches.filter(isMatch)).toEqual([]);
+  });
+
   test('IPv6 invalid prefix returns null', () => {
     expect(Utils.ipCidrNotationToRegExp('::1', '129')).toBeNull();
   });

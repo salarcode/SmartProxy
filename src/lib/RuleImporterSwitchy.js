@@ -41,6 +41,9 @@ const shExpUtils = {
 		}
 		return result += pattern.substr(start);
 	},
+	escapeRegExp: function (text) {
+		return text.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&');
+	},
 	shExp2RegExp: function (pattern, options) {
 		let charCodeAsterisk, charCodeQuestion, code, end, i, j, ref, ref1, regex, start, trimAsterisk;
 		trimAsterisk = (options != null ? options.trimAsterisk : void 0) || false;
@@ -421,23 +424,30 @@ const Conditions = {
 			}
 		});
 	},
+	/** Matches everything */
+	matchAll: function () {
+		return this.regTest('host', /$/);
+	},
 	parseIp: function (ip) {
-		let addr;
 		if (ip.charCodeAt(0) === '['.charCodeAt(0)) {
 			ip = ip.substr(1, ip.length - 2);
 		}
-		addr = new IP.v4.Address(ip);
-		if (!addr.isValid()) {
-			addr = new IP.v6.Address(ip);
-			if (!addr.isValid()) {
+		if (/^\d+(?:\.\d+){3}$/.test(ip)) {
+			return ip.split('.').every((octet) => octet <= 255) ? { address: ip, v4: true } : null;
+		}
+		// at least two colons, otherwise it is `host:port`
+		if (/^[\da-f:.]+$/i.test(ip) && ip.split(':').length > 2) {
+			try {
+				// the same form as in the urls, compressed and lower case
+				return { address: new URL('http://[' + ip + ']/').hostname.slice(1, -1), v4: false };
+			} catch (error) {
 				return null;
 			}
 		}
-		return addr;
+		return null;
 	},
 	normalizeIp: function (addr) {
-		let ref1;
-		return ((ref1 = addr.correctForm) != null ? ref1 : addr.canonicalForm).call(addr);
+		return addr.address;
 	},
 	//ipv6Max: new IP.v6.Address('::/0').endAddress().canonicalForm(),
 	localHosts: ["127.0.0.1", "[::1]", "localhost"],
@@ -492,7 +502,7 @@ const Conditions = {
 				return true;
 			},
 			compile: function (condition) {
-				return new U2.AST_True;
+				return this.matchAll();
 			},
 			str: function (condition) {
 				return '';
@@ -672,13 +682,22 @@ const Conditions = {
 				if (matchPort) {
 					cache.port = matchPort;
 					cache.normalizedPattern += ':' + cache.port;
+				}
+				if (matchPort || cache.scheme != null) {
 					if ((serverIp != null) && !serverIp.v4) {
 						server = '[' + server + ']';
 					}
 					serverRegex = shExpUtils.shExp2RegExp(server);
-					serverRegex = serverRegex.substring(1, serverRegex.length - 1);
+					// the wildcards should not go beyond the host
+					serverRegex = serverRegex.substring(1, serverRegex.length - 1).replace(/\.\*/g, '[^\\/]*');
 					scheme = (ref1 = cache.scheme) != null ? ref1 : '[^:]+';
-					cache.url = this.safeRegex('^' + scheme + ':\\/\\/' + serverRegex + ':' + matchPort + '\\/');
+					cache.url = this.safeRegex('^' + scheme + ':\\/\\/' + serverRegex + (matchPort ? ':' + matchPort : '(?::\\d+)?') + '\\/');
+				} else if (serverIp != null) {
+					cache.ip = {
+						conditionType: 'IpCondition',
+						ip: server,
+						prefixLength: serverIp.v4 ? 32 : 128
+					};
 				} else if (server !== '*') {
 					serverRegex = shExpUtils.shExp2RegExp(server, {
 						trimAsterisk: true
@@ -720,80 +739,24 @@ const Conditions = {
 				}
 			},
 			compile: function (condition, cache) {
-				let conditions, hostEquals;
 				cache = cache.analyzed;
 				if (cache.url != null) {
 					return this.regTest('url', cache.url);
 				}
-				conditions = [];
 				if (cache.host === '<local>') {
-					hostEquals = function (host) {
-						return new U2.AST_Binary({
-							left: new U2.AST_SymbolRef({
-								name: 'host'
-							}),
-							operator: '===',
-							right: new U2.AST_String({
-								value: host
-							})
-						});
-					};
-					return new U2.AST_Binary({
-						left: new U2.AST_Binary({
-							left: hostEquals('127.0.0.1'),
-							operator: '||',
-							right: hostEquals('::1')
-						}),
-						operator: '||',
-						right: new U2.AST_Binary({
-							left: new U2.AST_Call({
-								expression: new U2.AST_Dot({
-									expression: new U2.AST_SymbolRef({
-										name: 'host'
-									}),
-									property: 'indexOf'
-								}),
-								args: [
-									new U2.AST_String({
-										value: '.'
-									})
-								]
-							}),
-							operator: '<',
-							right: new U2.AST_Number({
-								value: 0
-							})
-						})
-					});
-				}
-				if (cache.scheme != null) {
-					conditions.push(new U2.AST_Binary({
-						left: new U2.AST_SymbolRef({
-							name: 'scheme'
-						}),
-						operator: '===',
-						right: new U2.AST_String({
-							value: cache.scheme
-						})
-					}));
+					// unlike SwitchyOmega, `::1` is the only IPv6 address that is considered local
+					return this.regTest('host', /^(?:127\.0\.0\.1|\[?::1\]?|[^.:]+)$/);
 				}
 				if (cache.host != null) {
-					conditions.push(this.regTest('host', cache.host));
-				} else if (cache.ip != null) {
-					conditions.push(this.compile(cache.ip));
+					return this.regTest('host', cache.host);
 				}
-				switch (conditions.length) {
-					case 0:
-						return new U2.AST_True;
-					case 1:
-						return conditions[0];
-					case 2:
-						return new U2.AST_Binary({
-							left: conditions[0],
-							operator: '&&',
-							right: conditions[1]
-						});
+				if (cache.ip != null) {
+					if (cache.scheme != null) {
+						throw new Error('An IP range limited to a scheme is not supported');
+					}
+					return this.compile(cache.ip);
 				}
+				return this.matchAll();
 			}
 		},
 		'KeywordCondition': {
@@ -805,37 +768,8 @@ const Conditions = {
 				return request.scheme === 'http' && request.url.indexOf(condition.pattern) >= 0;
 			},
 			compile: function (condition) {
-				return new U2.AST_Binary({
-					left: new U2.AST_Binary({
-						left: new U2.AST_SymbolRef({
-							name: 'scheme'
-						}),
-						operator: '===',
-						right: new U2.AST_String({
-							value: 'http'
-						})
-					}),
-					operator: '&&',
-					right: new U2.AST_Binary({
-						left: new U2.AST_Call({
-							expression: new U2.AST_Dot({
-								expression: new U2.AST_SymbolRef({
-									name: 'url'
-								}),
-								property: 'indexOf'
-							}),
-							args: [
-								new U2.AST_String({
-									value: condition.pattern
-								})
-							]
-						}),
-						operator: '>=',
-						right: new U2.AST_Number({
-							value: 0
-						})
-					})
-				});
+				// only applies to http
+				return this.regTest('url', this.safeRegex('^(?=http:).*' + shExpUtils.escapeRegExp(condition.pattern)));
 			}
 		},
 		'IpCondition': {
@@ -849,7 +783,7 @@ const Conditions = {
 				if (ip.charCodeAt(0) === '['.charCodeAt(0) && ip.charCodeAt(ip.length - 1) === ']'.charCodeAt(0)) {
 					ip = ip.substring(1, ip.length - 1).trim();
 				}
-				regex = Utils.ipCidrNotationToRegExp(ip, String(condition.prefixLength));
+				regex = this.parseIp(ip) && Utils.ipCidrNotationToRegExp(ip, String(condition.prefixLength));
 				if (regex == null) {
 					throw new Error("Invalid IP address " + ip + '/' + condition.prefixLength);
 				}
@@ -928,20 +862,8 @@ const Conditions = {
 				return dotCount >= condition.minValue;
 			},
 			compile: function (condition) {
-				let val;
-				val = {
-					property: 'length',
-					expression: {
-						args: [
-							'.'
-						],
-						expression: {
-							expression: 'host',
-							property: 'split'
-						}
-					}
-				};
-				return this.between(val, condition.minValue + 1, condition.maxValue + 1, condition.minValue + " <= hostLevels <= " + condition.maxValue);
+				// the number of dots in the host
+				return this.regTest('host', this.safeRegex('^[^.]*(?:\\.[^.]*){' + condition.minValue + ',' + condition.maxValue + '}$'));
 			},
 			str: function (condition) {
 				return condition.minValue + '~' + condition.maxValue;
@@ -1773,7 +1695,13 @@ let SwitchyCompiler = {
 				let compiled = [];
 				for (i = 0, len = rules.length; i < len; i++) {
 					rule = rules[i];
-					let c = Conditions.compile(rule.condition);
+					let c;
+					try {
+						c = Conditions.compile(rule.condition);
+					} catch (error) {
+						// an invalid or unsupported rule should not fail the whole list
+						continue;
+					}
 					c.source = rule.source;
 					c.profileName = rule.profileName;
 					compiled.push(c);

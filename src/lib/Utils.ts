@@ -652,6 +652,8 @@ export class Utils {
 		const right = parts[1] ? parts[1].split(':').filter(Boolean) : [];
 		const missing = 8 - (left.length + right.length);
 		if (missing < 0) return null;
+		// without `::` all the 8 groups are required, otherwise it can be `host:port`
+		if (parts.length === 1 && missing !== 0) return null;
 
 		const full: string[] = [];
 		for (const p of left) full.push(p.padStart(4, '0'));
@@ -732,19 +734,17 @@ export class Utils {
 				// fully wildcard group
 				groupRegex.push('[0-9a-fA-F]{1,4}');
 			} else {
-				// partial group: compute start/end
-				const start = ng;
-				const end = ng | (~mg & 0xFFFF);
+				// partial group: digit by digit, all the 4 digits are required
+				let digits = '';
+				for (let shift = 12; shift >= 0; shift -= 4) {
+					const start = (ng >>> shift) & 0xF;
+					const end = start | (~(mg >>> shift) & 0xF);
 
-				// small ranges -> enumerate
-				if (end - start <= 10) {
-					const vals: string[] = [];
-					for (let v = start; v <= end; v++) vals.push(v.toString(16));
-					groupRegex.push(`(?:${vals.join('|')})`);
-				} else {
-					// fallback: permissive group matcher
-					groupRegex.push('[0-9a-fA-F]{1,4}');
+					digits += start === end ?
+						start.toString(16) :
+						`[${'0123456789abcdef'.substring(start, end + 1)}]`;
 				}
+				groupRegex.push(digits);
 			}
 		}
 

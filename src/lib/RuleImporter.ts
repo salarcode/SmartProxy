@@ -927,11 +927,17 @@ export const externalAppRuleParser = {
 		/** Separates the direct rules (`!rule`, or `rule +direct` in a list that is `@with result`) from the proxied ones */
 		splitByResult(switchyCompiled: any[]): { proxied: any[]; direct: any[] } {
 			let isDirect = (rule: any) => rule.profileName == 'direct' || rule.profileName == 'default-profile-name';
+			// the regex of `*`, `*.*`, `True:`, `UrlWildcard: *`, `HostRegex: .*` and similar
+			let catchAllRegex = /^(?:\(\?:\)|\(\?:\^\|\\\.\)|\^|\$|\^?\.|\^?\.[*+]\$?)$/;
+			// the regex of `*:*`, `*://*`, `*://*/*` and `Bypass: *:*`, these are only a catch-all for urls
+			let catchAllUrls = [':', ':\\/\\/', ':\\/\\/.*\\/', '^[^:]+:\\/\\/[^\\/]*:*\\/'];
+			let isCatchAll = (rule: any) => catchAllRegex.test(rule.expression?.source) ||
+				(rule.args?.[0] == 'url' && catchAllUrls.includes(rule.expression?.source));
 
 			return {
 				proxied: switchyCompiled.filter((rule) => !isDirect(rule)),
-				// `*` is only the default of the list, as a white-list rule it would match everything
-				direct: switchyCompiled.filter((rule) => isDirect(rule) && !/^!?\*$/.test(rule.source)),
+				// a catch-all is only the default of the list, as a white-list rule it would match everything
+				direct: switchyCompiled.filter((rule) => isDirect(rule) && !isCatchAll(rule)),
 			};
 		},
 		convertToSubscriptionProxyRule(switchyCompiled: any[]): SubscriptionProxyRule[] {

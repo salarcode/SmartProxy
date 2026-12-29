@@ -223,6 +223,7 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 
 	let schemaLessUrlLowerCase = null;
 	let lowerCaseUrl = searchUrl.toLowerCase();
+	const expandedIPv6 = expandIPv6(host);
 
 	try {
 		for (let rule of rules) {
@@ -291,6 +292,9 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 				case CompiledProxyRuleType.RegexHost:
 					
 					if (rule.regex.test(host))
+						return rule;
+					// the IP rules only match the expanded form
+					if (expandedIPv6 != null && rule.regex.test(expandedIPv6))
 						return rule;
 					break;
 
@@ -382,6 +386,20 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 	return null;
 }
 
+/** Returns the 8 groups of 4 digits, or null if the host is not IPv6. Same as 'Utils.expandIPv6ToGroups' */
+function expandIPv6(host) {
+	if (!host || !host.includes(':') || host.includes('.'))
+		return null;
+
+	const parts = host.replace('[', '').replace(']', '').split('::');
+	const left = parts[0].split(':').filter(Boolean);
+	const right = (parts[1] || '').split(':').filter(Boolean);
+	const missing = 8 - left.length - right.length;
+	if (missing < 0)
+		return null;
+
+	return left.concat(new Array(missing).fill('0'), right).map(group => group.padStart(4, '0')).join(':');
+}
 function removeSchemaFromUrl(url) {
 	if (url == null)
 		return url;
@@ -451,13 +469,21 @@ function extractHostFromUrl(url) {
 			}
 			else
 				search = 'null';
+			let regex = rule.regex ? this.regexToAsciiString(rule.regex) : 'null';
 
 			if (rule.proxy) {
-				compiledRulesAsStringArray.push(`{search:${search},regex:${rule.regex?.toString() || 'null'},compiledRuleType:${rule.compiledRuleType},proxy:${JSON.stringify(this.convertActiveProxyServer(rule.proxy))}}`);
+				compiledRulesAsStringArray.push(`{search:${search},regex:${regex},compiledRuleType:${rule.compiledRuleType},proxy:${JSON.stringify(this.convertActiveProxyServer(rule.proxy))}}`);
 			} else {
-				compiledRulesAsStringArray.push(`{search:${search},regex:${rule.regex?.toString() || 'null'},compiledRuleType:${rule.compiledRuleType}}`);
+				compiledRulesAsStringArray.push(`{search:${search},regex:${regex},compiledRuleType:${rule.compiledRuleType}}`);
 			}
 		}
 		return compiledRulesAsStringArray;
+	}
+
+	/** The PAC script should only have ASCII characters, the others are converted to `\uXXXX` */
+	private static regexToAsciiString(regex: RegExp): string {
+		// the escaped pairs are matched first, because the backslash of an escaped non-ASCII character should be dropped
+		return regex.toString().replace(/\\[\x00-\x7F]|\\?([^\x00-\x7F])/g, (match, char) =>
+			char ? '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0') : match);
 	}
 }
