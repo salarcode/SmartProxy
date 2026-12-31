@@ -186,6 +186,10 @@ export class ProxyEngineFirefox {
 				// in incognito tab/window switching to use the specified profile
 				activeProfile = activeIncognitoProfile;
 				activeProfileType = activeIncognitoProfile.profileType;
+
+				// the profile's own proxy server takes precedence, same as the active profile
+				if (activeIncognitoProfile.profileProxyServer)
+					currentProxyServer = activeIncognitoProfile.profileProxyServer;
 			}
 
 			if (activeProfileType === SmartProfileType.Direct ||
@@ -280,7 +284,7 @@ export class ProxyEngineFirefox {
 
 			if (activeProfileType == SmartProfileType.AlwaysEnabledBypassRules) {
 				// NOTE: by default a proxy is applied in AlwaysEnabled profile
-				let compiledRules = settingsActive.activeProfile.compiledRules;
+				let compiledRules = activeProfile.compiledRules;
 
 				// user proxy rules → force proxy (override any bypass)
 				let userMatchedRule = ProxyRules.findMatchedUrlInRules(requestDetails.url, compiledRules.Rules);
@@ -349,7 +353,7 @@ export class ProxyEngineFirefox {
 
 			if (activeProfileType == SmartProfileType.SmartRules) {
 				// NOTE: by default no proxy is applied in SmartRules profile
-				let compiledRules = settingsActive.activeProfile.compiledRules;
+				let compiledRules = activeProfile.compiledRules;
 
 				// user whitelist rules/ don't apply proxy
 				let userWhitelistMatchedRule = ProxyRules.findMatchedUrlInRules(requestDetails.url, compiledRules.WhitelistRules)
