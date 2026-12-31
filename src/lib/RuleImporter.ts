@@ -85,8 +85,15 @@ export const RuleImporter = {
 			};
 		}
 		fetch(rulesConfig.url, fetchRequest)
-			.then((response) => response.text())
+			.then((response) => {
+				if (!response.ok)
+					throw new Error(`HTTP ${response.status} ${response.statusText || ''}`.trim());
+				return response.text();
+			})
 			.then((result) => {
+				// an error or login page should not replace the rules
+				if (/^\s*<(!doctype|html)/i.test(result))
+					throw new Error('Received an HTML page instead of the rules list');
 				ajaxSuccess(result);
 			})
 			.catch((error) => {
@@ -138,6 +145,8 @@ export const RuleImporter = {
 				// decode base64
 				text = Utils.b64DecodeUnicode(text);
 			}
+			// this also removes the BOM
+			text = text.trim();
 
 			let rules: {
 				whiteList: ImportedProxyRule[];
@@ -145,6 +154,7 @@ export const RuleImporter = {
 			};
 
 			if (rulesConfig && rulesConfig.format == ExternalRulesFormat.AutoProxy) {
+				text = externalAppRuleParser.AutoProxy.preprocess(text);
 				if (!externalAppRuleParser.GFWList.detect(text, false)) {
 					if (fail) fail();
 					return;
@@ -174,22 +184,20 @@ export const RuleImporter = {
 				rules.blackList = rules.blackList || [];
 				rules.whiteList = rules.whiteList || [];
 
+				// NOTE: the key is limited to these properties because `getProxyRule` only fills these
+				let getRuleKey = (rule: ProxyRule, whiteList: boolean) =>
+					[rule.ruleType, rule.ruleSearch || '', rule.ruleRegex || '', !!whiteList].join('\n');
+				let existingRules = new Set(currentRules.map((rule) => getRuleKey(rule, rule.whiteList)));
+
 				function deduplicateRules(importedRules: ImportedProxyRule[], shouldBeWhiteList: boolean = false): ImportedProxyRule[] {
 					// make a copy
 					let uniqueRuleList: ImportedProxyRule[] = [];
 
 					for (let importedRule of importedRules) {
-						let convertedRule = importedRule.getProxyRule();
-
-						let ruleExists = currentRules.some((rule) => 
-							// NOTE: the comparison is limited to these properties because `getProxyRule` only fills these
-							rule.ruleType == convertedRule.ruleType &&
-								rule.ruleSearch == convertedRule.ruleSearch &&
-								rule.ruleRegex == convertedRule.ruleRegex &&
-								(!shouldBeWhiteList || (shouldBeWhiteList && rule.whiteList))
-						);
-						if (ruleExists)
+						let ruleKey = getRuleKey(importedRule.getProxyRule(), shouldBeWhiteList);
+						if (existingRules.has(ruleKey))
 							continue;
+						existingRules.add(ruleKey);
 
 						// append imported rule
 						uniqueRuleList.push(importedRule);
@@ -694,7 +702,6 @@ export const externalAppRuleParser = {
 		parse(
 			text: any,
 		): {
-			_debug: any[];
 			whiteList: SubscriptionProxyRule[];
 			blackList: SubscriptionProxyRule[];
 		} {
@@ -702,7 +709,6 @@ export const externalAppRuleParser = {
 
 			let whiteList: SubscriptionProxyRule[] = [];
 			let blackList: SubscriptionProxyRule[] = [];
-			let _debug = [];
 
 			for (var line of text.split(/\n|\r/)) {
 				line = line.trim();
@@ -713,14 +719,12 @@ export const externalAppRuleParser = {
 				if (!converted)
 					continue;
 
-				_debug.push(line + '\n' + converted.regex + ' \t\t Name:' + converted.name + '\n\n');
 				if (line.startsWith('@@'))
 					whiteList.push(converted);
 				else
 					blackList.push(converted);
 			}
 			return {
-				_debug: _debug,
 				whiteList: whiteList,
 				blackList: blackList,
 			};
@@ -797,12 +801,17 @@ export const externalAppRuleParser = {
 				};
 			}
 		},
-		convertLineRegex(line: string): SubscriptionProxyRule {
+		/** Returns null if there is nothing after the prefix, it would match everything */
+		convertLineRegex(line: string): SubscriptionProxyRule | null {
 			if (line.startsWith('@@'))
 				// white-list is not handled here
 				line = line.substring(2);
 
-			if (line.startsWith('/') && line.endsWith('/')) {
+			if (/^(?:\|{0,2}|\.|\/.?)$/.test(line))
+				return null;
+
+			if (line.startsWith('/')) {
+				// the last character is always dropped, same as ZeroOmega
 				line = line.substring(1, line.length - 1);
 				// this is a regex expression, doesn't need processing
 
@@ -815,6 +824,8 @@ export const externalAppRuleParser = {
 			}
 
 			let hasSpecialChars = line.includes('*') || line.includes('(');
+			// a keyword such as `google` or `.google.` is not a complete domain, it should match the start of the url like a path
+			let hasPath = line.includes('/') || line.includes('?') || !line.includes('.') || line.endsWith('.');
 
 			function rectifyRegexChars() {
 				line = line.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
@@ -826,8 +837,11 @@ export const externalAppRuleParser = {
 				if (hasSpecialChars) {
 					rectifyRegexChars();
 
+					// the wildcards of the host should not match the path, and the port is optional
+					let hostAndPath = line.replace(/^[^\/]+/, (host) => host.replace(/\.\*/g, '[^\\/?#]*') + '(?::\\d+)?');
+
 					let rule = new ImportedProxyRule();
-					rule.regex = `^(?:https?|ftps?|wss?):\\/\\/(?:.+\\.)?${line}(?:[?#\\\/].*)?$`;
+					rule.regex = `^(?:https?|ftps?|wss?):\\/\\/(?:[^\\/?#]+\\.)?${hostAndPath}(?:[?#\\\/].*)?$`;
 					rule.name = line;
 					rule.importedRuleType = CompiledProxyRuleType.RegexUrl;
 					return rule;
@@ -882,7 +896,7 @@ export const externalAppRuleParser = {
 					let rule = new ImportedProxyRule();
 					rule.search = line;
 					rule.name = line;
-					rule.importedRuleType = CompiledProxyRuleType.SearchDomainSubdomainAndPath;
+					rule.importedRuleType = hasPath ? CompiledProxyRuleType.SearchDomainSubdomainAndPath : CompiledProxyRuleType.SearchDomainSubdomain;
 					return rule;
 				}
 			} else {
@@ -898,7 +912,7 @@ export const externalAppRuleParser = {
 					let rule = new ImportedProxyRule();
 					rule.search = line;
 					rule.name = line;
-					rule.importedRuleType = CompiledProxyRuleType.SearchDomainAndPath;
+					rule.importedRuleType = hasPath ? CompiledProxyRuleType.SearchDomainAndPath : CompiledProxyRuleType.SearchDomain;
 					return rule;
 				}
 			}

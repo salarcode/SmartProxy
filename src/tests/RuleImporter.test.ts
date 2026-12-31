@@ -18,7 +18,7 @@ describe('externalAppRuleParser.GFWList', () => {
       expect(result).toBeDefined();
       expect(result.search).toBe('10.19.29.150:9080');
       expect(result.name).toBe('10.19.29.150:9080');
-      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomainAndPath);
+      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomain);
       expect(result.regex).toBeUndefined();
     });
 
@@ -39,7 +39,7 @@ describe('externalAppRuleParser.GFWList', () => {
       expect(result).toBeDefined();
       expect(result.search).toBe('example.com');
       expect(result.name).toBe('example.com');
-      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomainSubdomainAndPath);
+      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomainSubdomain);
     });
 
     it('should convert URL starting with pipe (|)', () => {
@@ -91,7 +91,7 @@ describe('externalAppRuleParser.GFWList', () => {
 
       expect(result).toBeDefined();
       expect(result.search).toBe('example.com');
-      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomainAndPath);
+      expect(result.importedRuleType).toBe(CompiledProxyRuleType.SearchDomain);
     });
   });
 
@@ -136,7 +136,7 @@ example.net
 
       expect(result.blackList).toHaveLength(1);
       expect(result.blackList[0].search).toBe('10.19.29.150:9080');
-      expect(result.blackList[0].importedRuleType).toBe(CompiledProxyRuleType.SearchDomainAndPath);
+      expect(result.blackList[0].importedRuleType).toBe(CompiledProxyRuleType.SearchDomain);
     });
   });
 });

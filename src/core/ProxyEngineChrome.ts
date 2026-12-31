@@ -94,7 +94,8 @@ const CompiledProxyRuleType = {
 	SearchDomain: ${CompiledProxyRuleType.SearchDomain},
 	SearchDomainSubdomain: ${CompiledProxyRuleType.SearchDomainSubdomain},
 	SearchDomainAndPath: ${CompiledProxyRuleType.SearchDomainAndPath},
-	SearchDomainSubdomainAndPath: ${CompiledProxyRuleType.SearchDomainSubdomainAndPath}
+	SearchDomainSubdomainAndPath: ${CompiledProxyRuleType.SearchDomainSubdomainAndPath},
+	SearchDomainSubdomainList: ${CompiledProxyRuleType.SearchDomainSubdomainList}
 }
 const activeProfileType = +'${profileType}';
 const currentProxyServer = ${JSON.stringify(resultCurrentProxyServer)};
@@ -229,6 +230,12 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 		for (let rule of rules) {
 
 			switch (rule.compiledRuleType) {
+				case CompiledProxyRuleType.SearchDomainSubdomainList:
+
+					if (hasDomain(rule.domainList, host))
+						return rule;
+					break;
+
 				case CompiledProxyRuleType.SearchDomainSubdomain:
 
 					// domain
@@ -322,6 +329,12 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 				// NOTE: Only rules that work on hostName should be checked, others can be ignored
 				switch (rule.compiledRuleType) {
 
+					case CompiledProxyRuleType.SearchDomainSubdomainList:
+
+						if (hasDomain(rule.domainList, host))
+							return rule;
+						break;
+
 					case CompiledProxyRuleType.SearchDomainSubdomain:
 
 						// domain
@@ -384,6 +397,17 @@ function findMatchedUrlInRules(searchUrl, host, hostAndPort, rules) {
 		console.warn('SmartProxy> findMatchForUrl failed for ' + lowerCaseUrl, e);
 	}
 	return null;
+}
+
+/** Is the host or one of its parent domains in the list */
+function hasDomain(domains, host) {
+	while (!domains.has(host)) {
+		const dotIndex = host.indexOf('.');
+		if (dotIndex < 0)
+			return false;
+		host = host.substring(dotIndex + 1);
+	}
+	return true;
 }
 
 /** Returns the 8 groups of 4 digits, or null if the host is not IPv6. Same as 'Utils.expandIPv6ToGroups' */
@@ -462,6 +486,13 @@ function extractHostFromUrl(url) {
 		let compiledRulesAsStringArray = [];
 		for (let index = 0; index < compiledRules.length; index++) {
 			let rule = compiledRules[index];
+
+			if (rule.domainList) {
+				// can be a very long list, a single string keeps the script small
+				const domains = Array.from(rule.domainList, domain => escape(domain)).join(',');
+				compiledRulesAsStringArray.push(`{domainList:new Set('${domains}'.split(',').map(unescape)),compiledRuleType:${rule.compiledRuleType}}`);
+				continue;
+			}
 
 			let search: string;
 			if (rule.search) {

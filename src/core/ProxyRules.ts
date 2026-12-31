@@ -20,15 +20,36 @@ import { Utils } from "../lib/Utils";
 import { SettingsOperation } from "./SettingsOperation";
 import { api } from "../lib/environment";
 
-function regexHostMatches(rule: CompiledProxyRule, host: string): boolean {
-	if (rule.regex.test(host))
-		return true;
+/** Finds the host or one of its parent domains in the list, and returns a rule only for that domain */
+function findDomainInList(rule: CompiledProxyRule, host: string): CompiledProxyRule | null {
+	while (!rule.domainList.has(host)) {
+		const dotIndex = host.indexOf('.');
+		if (dotIndex < 0)
+			return null;
+		host = host.substring(dotIndex + 1);
+	}
 
-	let normalizedHost = Utils.normalizeIpForMatching(host);
-	return normalizedHost != null && normalizedHost !== host && rule.regex.test(normalizedHost);
+	const domainRule = new CompiledProxyRule();
+	domainRule.compiledRuleType = CompiledProxyRuleType.SearchDomainSubdomain;
+	domainRule.compiledRuleSource = rule.compiledRuleSource;
+	domainRule.whiteList = rule.whiteList;
+	domainRule.search = host;
+	return domainRule;
 }
 
 export class ProxyRules {
+	/** `*.example.com` rules of SwitchyOmega are imported as `(?:^|\.)example\.com$` */
+	private static readonly domainRegex = /^\(\?:\^\|\\\.\)((?:[\w-]|\\\.)+)\$$/;
+
+	/** Returns null for an invalid regex, one invalid rule should not break all the others */
+	private static createRegex(pattern: string, flags?: string): RegExp | null {
+		try {
+			return new RegExp(pattern, flags);
+		} catch (e) {
+			Debug.warn(`Failed to compile the regex rule ${pattern}`, e);
+			return null;
+		}
+	}
 
 	public static compileRules(profile: SmartProfileBase, proxyRules: ProxyRule[]): {
 		compiledList: CompiledProxyRule[],
@@ -101,7 +122,9 @@ export class ProxyRules {
 				case ProxyRuleType.RegexHost:
 					{
 						// This simple construction is good enough. TODO: This ^(?:)$ is not needed?
-						newCompiled.regex = new RegExp(rule.ruleRegex, "i");
+						newCompiled.regex = ProxyRules.createRegex(rule.ruleRegex, "i");
+						if (newCompiled.regex == null)
+							continue;
 						newCompiled.compiledRuleType = CompiledProxyRuleType.RegexHost;
 					}
 					break;
@@ -109,7 +132,9 @@ export class ProxyRules {
 				case ProxyRuleType.RegexUrl:
 					{
 						// This simple construction is good enough. TODO: This ^(?:)$ is not needed?
-						newCompiled.regex = new RegExp(rule.ruleRegex);
+						newCompiled.regex = ProxyRules.createRegex(rule.ruleRegex);
+						if (newCompiled.regex == null)
+							continue;
 						newCompiled.compiledRuleType = CompiledProxyRuleType.RegexUrl;
 					}
 					break;
@@ -166,31 +191,53 @@ export class ProxyRules {
 		if (!rules)
 			return [];
 
-		let compiledList: CompiledProxyRule[] = [];
-		for (const rule of rules) {
-
+		const createCompiled = (ruleType: CompiledProxyRuleType) => {
 			let newCompiled = new CompiledProxyRule();
-			newCompiled.search = rule.search;
 			newCompiled.compiledRuleSource = CompiledProxyRuleSource.Subscriptions;
+			newCompiled.compiledRuleType = ruleType;
 
 			if (markAsWhitelisted === true)
 				newCompiled.whiteList = true;
+			return newCompiled;
+		};
 
-			newCompiled.compiledRuleType = rule.importedRuleType;
+		let compiledList: CompiledProxyRule[] = [];
+		// Most of the rules are only a domain, these are compiled to a single rule.
+		// The order is not important because the subscription rules don't have their own proxy.
+		const domains = new Set<string>();
+
+		for (const rule of rules) {
+
+			let regex: RegExp;
 
 			switch (rule.importedRuleType) {
 				case CompiledProxyRuleType.RegexHost:
-					newCompiled.regex = new RegExp(rule.regex, "i");
+					const domain = ProxyRules.domainRegex.exec(rule.regex)?.[1];
+					if (domain) {
+						// searching the domain has the same result and is much faster
+						domains.add(domain.replace(/\\/g, '').toLowerCase());
+						continue;
+					}
+
+					regex = ProxyRules.createRegex(rule.regex, "i");
+					if (regex == null)
+						continue;
 					break;
 
 				case CompiledProxyRuleType.RegexUrl:
-					newCompiled.regex = new RegExp(rule.regex);
+					regex = ProxyRules.createRegex(rule.regex);
+					if (regex == null)
+						continue;
 					break;
+
+				case CompiledProxyRuleType.SearchDomainSubdomain:
+					if (rule.search != null)
+						domains.add(rule.search.toLowerCase());
+					continue;
 
 				case CompiledProxyRuleType.Exact:
 				case CompiledProxyRuleType.SearchUrl:
 				case CompiledProxyRuleType.SearchDomain:
-				case CompiledProxyRuleType.SearchDomainSubdomain:
 				case CompiledProxyRuleType.SearchDomainAndPath:
 				case CompiledProxyRuleType.SearchDomainSubdomainAndPath:
 					break;
@@ -199,7 +246,17 @@ export class ProxyRules {
 					Debug.error('compileRulesSubscription: Invalid importedRuleType of ' + rule.importedRuleType);
 					continue;
 			}
+
+			let newCompiled = createCompiled(rule.importedRuleType);
+			newCompiled.search = rule.search?.toLowerCase();
+			newCompiled.regex = regex;
 			compiledList.push(newCompiled);
+		}
+
+		if (domains.size) {
+			let domainsRule = createCompiled(CompiledProxyRuleType.SearchDomainSubdomainList);
+			domainsRule.domainList = domains;
+			compiledList.unshift(domainsRule);
 		}
 
 		return compiledList;
@@ -335,12 +392,26 @@ export class ProxyRules {
 
 		let domainHostLowerCase: string;
 		let schemaLessUrlLowerCase: string;
+		let normalizedHost: string;
 		let lowerCaseUrl = searchUrl.toLowerCase();
 
 		try {
 			for (let rule of rules) {
 
 				switch (rule.compiledRuleType) {
+					case CompiledProxyRuleType.SearchDomainSubdomainList:
+
+						if (domainHostLowerCase == null) {
+							domainHostLowerCase = Utils.extractHostNameFromUrl(lowerCaseUrl);
+							if (domainHostLowerCase == null) {
+								continue;
+							}
+						}
+						const domainRule = findDomainInList(rule, domainHostLowerCase);
+						if (domainRule)
+							return domainRule;
+						break;
+
 					case CompiledProxyRuleType.SearchDomainSubdomain:
 
 						if (domainHostLowerCase == null) {
@@ -370,6 +441,10 @@ export class ProxyRules {
 						if (schemaLessUrlLowerCase.startsWith(rule.search))
 							return rule;
 
+						// checked first because parsing the host of the rule is slow
+						if (!schemaLessUrlLowerCase.includes('.' + rule.search))
+							continue;
+
 						let ruleSearchHost = Utils.extractHostNameFromInvalidUrl(rule.search);
 						if (ruleSearchHost == null)
 							continue;
@@ -385,12 +460,8 @@ export class ProxyRules {
 						if (ruleSearchHost != domainHostLowerCase && !domainHostLowerCase.endsWith('.' + ruleSearchHost))
 							continue;
 
-						// after this state, we are sure that the url is for the same domain, now just checking the path
-
-						// subdomains
-						if (schemaLessUrlLowerCase.includes('.' + rule.search))
-							return rule;
-						break;
+						// the url is for the same domain and has the path
+						return rule;
 
 					case CompiledProxyRuleType.SearchDomainAndPath:
 
@@ -426,7 +497,12 @@ export class ProxyRules {
 							}
 						}
 
-						if (regexHostMatches(rule, domainHostLowerCase))
+						if (rule.regex.test(domainHostLowerCase))
+							return rule;
+
+						// the IP rules only match the normalized form
+						normalizedHost ??= Utils.normalizeIpForMatching(domainHostLowerCase);
+						if (normalizedHost != null && normalizedHost !== domainHostLowerCase && rule.regex.test(normalizedHost))
 							return rule;
 						break;
 
@@ -465,6 +541,13 @@ export class ProxyRules {
 						// NOTE: Only rules that work on hostName should be checked, others can be ignored
 						switch (rule.compiledRuleType) {
 
+							case CompiledProxyRuleType.SearchDomainSubdomainList:
+
+								const domainRule = findDomainInList(rule, domainHostLowerCase);
+								if (domainRule)
+									return domainRule;
+								break;
+
 							case CompiledProxyRuleType.SearchDomainSubdomain:
 
 								// domain
@@ -488,6 +571,10 @@ export class ProxyRules {
 								if (schemaLessUrlLowerCase.startsWith(rule.search))
 									return rule;
 
+								// checked first because parsing the host of the rule is slow
+								if (!schemaLessUrlLowerCase.includes('.' + rule.search))
+									continue;
+
 								let ruleSearchHost = Utils.extractHostFromInvalidUrl(rule.search);
 								if (ruleSearchHost == null)
 									continue;
@@ -496,16 +583,13 @@ export class ProxyRules {
 								if (ruleSearchHost != domainHostLowerCase && !domainHostLowerCase.endsWith('.' + ruleSearchHost))
 									continue;
 
-								// after this state, we are sure that the url is for the same domain, now just checking the path
-
-								// subdomains
-								if (schemaLessUrlLowerCase.includes('.' + rule.search))
-									return rule;
-								break;
+								// the url is for the same domain and has the path
+								return rule;
 
 							case CompiledProxyRuleType.RegexHost:
 
-								if (regexHostMatches(rule, domainHostLowerCase))
+								// the normalized form doesn't have the port, so it is already checked
+								if (rule.regex.test(domainHostLowerCase))
 									return rule;
 								break;
 

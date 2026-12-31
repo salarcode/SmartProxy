@@ -85,51 +85,8 @@ export class SubscriptionUpdater {
 			}
 
 			if (shouldCreate) {
-				let interval = subscription.refreshRate * 60 * 1000;
-				let firstFetchTimeoutMs: number;
-
-				if (subscription.stats?.lastTryIsoDate) {
-					const timeSinceLastTry = Date.now() - (new Date(subscription.stats.lastTryIsoDate)).getTime();
-
-					firstFetchTimeoutMs = Math.max(0, interval - timeSinceLastTry);
-				} else {
-					firstFetchTimeoutMs = 0;
-				}
-
-				let timerId: ReturnType<typeof setTimeout>;
-
-				if (firstFetchTimeoutMs) {
-					// This is like `setInterval`, but with an offset first invocation.
-					// And `clearInterval` also works on `setTimeout` IDs.
-					timerId = setTimeout(() => {
-						SubscriptionUpdater.readServerSubscription(subscription.name);
-
-						// Start using `setInterval` from now on.
-						const intervalId = setInterval(
-							SubscriptionUpdater.readServerSubscription,
-							interval,
-							subscription.name
-						);
-
-						// updating the reference
-						timerObj.timerId = intervalId;
-					}, firstFetchTimeoutMs);
-				}
-				else {
-
-					timerId = setInterval(
-						SubscriptionUpdater.readServerSubscription,
-						interval,
-						subscription.name
-					);
-				}
-
-				const timerObj = {
-					timerId: timerId,
-					subscriptionId: subscription.name,
-					refreshRate: subscription.refreshRate
-				}
-				SubscriptionUpdater.serverSubscriptionTimers.push(timerObj);
+				SubscriptionUpdater.serverSubscriptionTimers.push(
+					SubscriptionUpdater.createRefreshTimer(SubscriptionUpdater.readServerSubscription, subscription.name, subscription));
 			}
 		}
 		// remove the remaining timers
@@ -146,13 +103,53 @@ export class SubscriptionUpdater {
 		SubscriptionUpdater.serverSubscriptionTimers = remainingTimers;
 	}
 
+	private static createRefreshTimer(
+		readSubscription: (id: string) => void,
+		subscriptionId: string,
+		subscription: { refreshRate: number, stats: SubscriptionStats }
+	): SubscriptionTimerType {
+		// a longer delay than this overflows in browsers and fires continuously
+		const interval = Math.min(subscription.refreshRate * 60 * 1000, 0x7FFFFFFF);
+		const timer: SubscriptionTimerType = { timerId: null, subscriptionId: subscriptionId, refreshRate: subscription.refreshRate };
+		const startInterval = () => {
+			timer.timerId = setInterval(readSubscription, interval, subscriptionId);
+		};
+
+		// NaN if it is never tried
+		const timeSinceLastTry = Date.now() - Date.parse(subscription.stats?.lastTryIsoDate);
+		if (timeSinceLastTry >= 0) {
+			// This is like `setInterval`, but with an offset first invocation, which is shortly after start if it is overdue.
+			// And `clearInterval` also works on `setTimeout` IDs.
+			timer.timerId = setTimeout(() => {
+				startInterval();
+				readSubscription(subscriptionId);
+			}, Math.max(1000, interval - timeSinceLastTry));
+		}
+		else
+			startInterval();
+
+		return timer;
+	}
+
+	/** The refresh timers should know about a read which is not finished yet */
+	private static markAsTried(subscription: { stats: SubscriptionStats }) {
+		subscription.stats ||= new SubscriptionStats();
+		subscription.stats.lastTryIsoDate = new Date().toISOString();
+	}
+
+	private static saveFailedStats(subscription: { stats: SubscriptionStats }, error?: Error) {
+		SubscriptionStats.updateStats(subscription.stats, false, error);
+		// the next start should know about this try
+		SettingsOperation.saveAllLocal(true);
+	}
+
 	private static readServerSubscription(subscriptionName: string) {
 		Debug.log("readServerSubscription", subscriptionName);
 		if (!subscriptionName)
 			return;
 
-		let subscription = Settings.current.proxyServerSubscriptions.find(item => item.name === subscriptionName);
-		if (!subscription) {
+		const requestedSubscription = Settings.current.proxyServerSubscriptions.find(item => item.name === subscriptionName);
+		if (!requestedSubscription) {
 			// the subscription is removed.
 			//remove the timer
 			let serverTimerInfo = SubscriptionUpdater.getServerSubscriptionIdTimer(subscriptionName);
@@ -164,11 +161,25 @@ export class SubscriptionUpdater {
 			SubscriptionUpdater.serverSubscriptionTimers.splice(serverTimerInfo.index, 1);
 			return;
 		}
-		if (!subscription.stats) {
-			subscription.stats = new SubscriptionStats();
-		}
+		SubscriptionUpdater.markAsTried(requestedSubscription);
 
-		ProxyImporter.readFromServer(subscription,
+		const findSubscription = () => {
+			// The object is replaced when the settings are changed or restored, so it should be found again
+			const subscription = Settings.current.proxyServerSubscriptions.find(item =>
+				item.name === subscriptionName && item.url === requestedSubscription.url);
+			if (subscription)
+				subscription.stats ||= new SubscriptionStats();
+			return subscription;
+		};
+		const onFail = (error?: Error) => {
+			Debug.warn("Failed to read proxy server subscription: " + subscriptionName, error);
+
+			const subscription = findSubscription();
+			if (subscription)
+				SubscriptionUpdater.saveFailedStats(subscription, error);
+		};
+
+		ProxyImporter.readFromServer(requestedSubscription,
 			function (response: {
 				success: boolean,
 				message: string,
@@ -177,6 +188,9 @@ export class SubscriptionUpdater {
 				if (!response) return;
 
 				if (response.success) {
+					const subscription = findSubscription();
+					if (!subscription) return;
+
 					let count = response.result.length;
 
 					subscription.proxies = response.result;
@@ -184,7 +198,6 @@ export class SubscriptionUpdater {
 
 					SubscriptionStats.updateStats(subscription.stats, true);
 
-					SettingsOperation.saveProxyServerSubscriptions();
 					SettingsOperation.saveAllSync(false);
 
 					// the selected proxy might belong to this subscription, so it has to be resolved again
@@ -194,14 +207,10 @@ export class SubscriptionUpdater {
 					SubscriptionUpdater.updateProxyServersCountryCode(subscription.proxies);
 
 				} else {
-					SubscriptionStats.updateStats(subscription.stats, false);
-					Debug.warn("Failed to read proxy server subscription: " + subscriptionName);
+					onFail();
 				}
 			},
-			function (error: Error) {
-				SubscriptionStats.updateStats(subscription.stats, false, error);
-				Debug.warn("Failed to read proxy server subscription: " + subscriptionName, subscription, error);
-			});
+			onFail);
 	}
 
 	public static async reloadEmptyRulesSubscriptions() {
@@ -271,51 +280,8 @@ export class SubscriptionUpdater {
 				}
 
 				if (shouldCreate) {
-					let interval = subscription.refreshRate * 60 * 1000;
-					let firstFetchTimeoutMs: number;
-
-					if (subscription.stats?.lastTryIsoDate) {
-						const timeSinceLastTry = Date.now() - (new Date(subscription.stats.lastTryIsoDate)).getTime();
-
-						firstFetchTimeoutMs = Math.max(0, interval - timeSinceLastTry);
-					} else {
-						firstFetchTimeoutMs = 0;
-					}
-
-					let timerId: ReturnType<typeof setTimeout>;
-
-					if (firstFetchTimeoutMs) {
-						// This is like `setInterval`, but with an offset first invocation.
-						// And `clearInterval` also works on `setTimeout` IDs.
-						timerId = setTimeout(() => {
-							SubscriptionUpdater.readRulesSubscriptionById(subscription.id);
-
-							// Start using `setInterval` from now on.
-							const intervalId = setInterval(
-								SubscriptionUpdater.readRulesSubscriptionById,
-								interval,
-								subscription.id
-							);
-
-							// updating the reference
-							timerObj.timerId = intervalId;
-						}, firstFetchTimeoutMs);
-					}
-					else {
-
-						timerId = setInterval(
-							SubscriptionUpdater.readRulesSubscriptionById,
-							interval,
-							subscription.id
-						);
-					}
-
-					const timerObj = {
-						timerId: timerId,
-						subscriptionId: subscription.id,
-						refreshRate: subscription.refreshRate
-					}
-					SubscriptionUpdater.rulesSubscriptionTimers.push(timerObj);
+					SubscriptionUpdater.rulesSubscriptionTimers.push(
+						SubscriptionUpdater.createRefreshTimer(SubscriptionUpdater.readRulesSubscriptionById, subscription.id, subscription));
 				}
 			}
 		}
@@ -333,39 +299,48 @@ export class SubscriptionUpdater {
 		SubscriptionUpdater.rulesSubscriptionTimers = remainingTimers;
 	}
 
-	/** Used by the timers. The subscription object is replaced when the settings are changed or restored, so it should be found again */
-	private static readRulesSubscriptionById(subscriptionId: string) {
+	/** The subscription object is replaced when the settings are changed or restored, so it should be found again */
+	private static findRulesSubscriptionById(subscriptionId: string): ProxyRulesSubscription {
 		for (const profile of Settings.current.proxyProfiles) {
 			const subscription = profile.rulesSubscriptions?.find(item => item.id == subscriptionId);
-			if (subscription) {
-				SubscriptionUpdater.readRulesSubscription(subscription);
-				return;
-			}
+			if (subscription)
+				return subscription;
 		}
+		return null;
 	}
 
-	private static readRulesSubscription(subscription: ProxyRulesSubscription) {
-		Debug.log("readRulesSubscription", subscription.name);
-		if (!subscription || !subscription.name)
+	/** Used by the timers */
+	private static readRulesSubscriptionById(subscriptionId: string) {
+		const subscription = SubscriptionUpdater.findRulesSubscriptionById(subscriptionId);
+		if (subscription)
+			SubscriptionUpdater.readRulesSubscription(subscription);
+	}
+
+	private static readRulesSubscription(requestedSubscription: ProxyRulesSubscription) {
+		Debug.log("readRulesSubscription", requestedSubscription?.name);
+		if (!requestedSubscription || !requestedSubscription.name)
 			return;
 
-		if (!subscription) {
-			// the subscription is removed.
-			//remove the timer
-			let rulesTimerInfo = SubscriptionUpdater.getRulesSubscriptionIdTimer(subscription.id);
+		SubscriptionUpdater.markAsTried(requestedSubscription);
 
-			if (!rulesTimerInfo)
-				return;
+		const findSubscription = () => {
+			const subscription = SubscriptionUpdater.findRulesSubscriptionById(requestedSubscription.id);
+			if (subscription?.url != requestedSubscription.url)
+				// it is removed or uses another list now
+				return null;
 
-			clearInterval(rulesTimerInfo.timer.timerId);
-			SubscriptionUpdater.rulesSubscriptionTimers.splice(rulesTimerInfo.index, 1);
-			return;
-		}
-		if (!subscription.stats) {
-			subscription.stats = new SubscriptionStats();
-		}
+			subscription.stats ||= new SubscriptionStats();
+			return subscription;
+		};
+		const onFail = (error?: Error) => {
+			Debug.warn("Failed to read proxy rules subscription: " + requestedSubscription.name, error);
 
-		RuleImporter.readFromServerAndImport(subscription,
+			const subscription = findSubscription();
+			if (subscription)
+				SubscriptionUpdater.saveFailedStats(subscription, error);
+		};
+
+		RuleImporter.readFromServerAndImport(requestedSubscription,
 			(importResult: {
 				success: boolean;
 				message: string;
@@ -376,28 +351,27 @@ export class SubscriptionUpdater {
 			}) => {
 				if (!importResult) return;
 
-				if (importResult.success) {
-
-					subscription.proxyRules = importResult.rules.blackList;
-					subscription.whitelistRules = importResult.rules.whiteList;
-					subscription.totalCount = importResult.rules.blackList.length + importResult.rules.whiteList.length;
-
-					SubscriptionStats.updateStats(subscription.stats, true);
-
-					SettingsOperation.saveProxyServerSubscriptions();
-					SettingsOperation.saveAllSync(false);
-
-					ProxyEngine.notifyProxyRulesChanged();
-
-				} else {
-					SubscriptionStats.updateStats(subscription.stats, false);
-					Debug.warn("Failed to read proxy rules subscription: " + subscription.name);
+				if (!importResult.success) {
+					onFail();
+					return;
 				}
+
+				const subscription = findSubscription();
+				if (!subscription) return;
+
+				const { blackList, whiteList } = importResult.rules;
+
+				subscription.proxyRules = blackList;
+				subscription.whitelistRules = whiteList;
+				subscription.totalCount = blackList.length + whiteList.length;
+
+				SubscriptionStats.updateStats(subscription.stats, true);
+
+				SettingsOperation.saveAllSync(false);
+
+				ProxyEngine.notifyProxyRulesChanged();
 			},
-			function (error: Error) {
-				SubscriptionStats.updateStats(subscription.stats, false, error);
-				Debug.warn("Failed to read proxy rules subscription: " + subscription.name, subscription, error);
-			});
+			onFail);
 	}
 
 	private static _getSubscriptionIdTimer(timers: SubscriptionTimerType[], id: string)
@@ -434,6 +408,7 @@ export class SubscriptionUpdater {
 	public static async updateProxyServerSubscriptionsCountryCode(save: boolean = true) {
 		// Update country codes for all proxy server subscriptions
 		const proxyServerSubscriptions = Settings.current.proxyServerSubscriptions;
+		let updated = false;
 
 		for (const subscription of proxyServerSubscriptions) {
 			if (!subscription.enabled || !subscription.proxies || !subscription.proxies.length) {
@@ -441,18 +416,19 @@ export class SubscriptionUpdater {
 			}
 
 			// Update country codes for this subscription's proxies (don't save yet)
-			await SubscriptionUpdater.updateProxyServersCountryCode(subscription.proxies, false);
+			if (await SubscriptionUpdater.updateProxyServersCountryCode(subscription.proxies, false))
+				updated = true;
 		}
 
 		// Save once at the end if any updates were made
-		if (save) {
-			SettingsOperation.saveProxyServerSubscriptions();
+		if (updated && save) {
 			SettingsOperation.saveAllSync(false);
 		}
 	}
 
-	public static async updateProxyServersCountryCode(proxies: ProxyServer[], save: boolean = true) {
-		if (!proxies || !proxies.length) return;
+	/** Returns true if any proxy was updated */
+	public static async updateProxyServersCountryCode(proxies: ProxyServer[], save: boolean = true): Promise<boolean> {
+		if (!proxies || !proxies.length) return false;
 
 		let updated = false;
 
@@ -498,26 +474,26 @@ export class SubscriptionUpdater {
 			}
 
 			if (proxiesToUpdate.length > 0) {
-				CountryCode.ensureInitialized(() => {
-					for (const item of proxiesToUpdate) {
-						// Get country code from IP
-						const countryInfo = CountryCode.getRecord(item.ipAddress);
-						if (countryInfo?.isoCode) {
-							item.proxy.countryCode = countryInfo.isoCode;
-							updated = true;
-						}
-					}
+				await CountryCode.ensureInitialized();
 
-					// Save if any proxy was updated
-					if (updated && save) {
-						SettingsOperation.saveProxyServerSubscriptions();
-						SettingsOperation.saveAllSync(false);
+				for (const item of proxiesToUpdate) {
+					// Get country code from IP
+					const countryInfo = CountryCode.getRecord(item.ipAddress);
+					if (countryInfo?.isoCode) {
+						item.proxy.countryCode = countryInfo.isoCode;
+						updated = true;
 					}
-				})
+				}
+			}
+
+			// Save if any proxy was updated
+			if (updated && save) {
+				SettingsOperation.saveAllSync(false);
 			}
 		} catch (error) {
 			Debug.warn("Failed to update subscription servers country code", error);
 		}
+		return updated;
 	}
 }
 

@@ -272,8 +272,8 @@ const Conditions = {
 		}
 		conditionType = Conditions.typeFromAbbr(conditionType);
 		if (!conditionType) {
-			// Default to HostWildcardCondition for patterns without explicit type
-			conditionType = 'HostWildcardCondition';
+			// unknown type, the patterns without a type are HostWildcardCondition by its blank abbr
+			return null;
 		}
 		condition = {
 			conditionType: conditionType

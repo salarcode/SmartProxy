@@ -73,12 +73,12 @@ export class Core {
 			// set the title
 			Core.setBrowserActionStatus();
 
-			// update the timers
-			subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
+			// load the empty ones before the timers, so the overdue timers don't read them again
 			subscriptionUpdaterLib.reloadEmptyServerSubscriptions();
+			subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
 
-			subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
 			subscriptionUpdaterLib.reloadEmptyRulesSubscriptions();
+			subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
 
 			subscriptionUpdaterLib.updateProxyServerSubscriptionsCountryCode();
 
@@ -298,7 +298,6 @@ export class Core {
 				let ruleId = message.ruleId;
 				ProfileRules.toggleRule(domain, ruleId);
 
-				settingsOperationLib.saveSmartProfiles();
 				settingsOperationLib.saveAllSync();
 
 				// notify the proxy script
@@ -320,7 +319,6 @@ export class Core {
 				let result = ProfileRules.changeProxyForRule(ruleId, proxyServerId);
 
 				if (result.success) {
-					settingsOperationLib.saveSmartProfiles();
 					settingsOperationLib.saveAllSync();
 
 					// notify the proxy script
@@ -351,7 +349,6 @@ export class Core {
 				// notify the proxy script
 				proxyEngineLib.notifyProxyRulesChanged();
 
-				settingsOperationLib.saveSmartProfiles();
 				settingsOperationLib.saveAllSync();
 
 				// update active proxy tab status
@@ -378,7 +375,6 @@ export class Core {
 
 				let updatedFailedRequests = WebFailedRequestMonitor.removeDomainsFromTabFailedRequests(tabId, domainList);
 
-				settingsOperationLib.saveSmartProfiles();
 				settingsOperationLib.saveAllSync();
 
 				settingsLib.updateActiveSettings();
@@ -501,7 +497,6 @@ export class Core {
 				let smartProfile: SmartProfile = message.smartProfile;
 				ProfileOperations.addUpdateProfile(smartProfile);
 
-				settingsOperationLib.saveSmartProfiles();
 				settingsOperationLib.saveAllSync();
 
 				settingsLib.updateActiveSettings();
@@ -528,7 +523,6 @@ export class Core {
 				let deleteResult = ProfileOperations.deleteProfile(smartProfileId);
 
 				if (deleteResult.success) {
-					settingsOperationLib.saveSmartProfiles();
 					settingsOperationLib.saveAllSync();
 
 					settingsLib.updateActiveSettings();
@@ -559,7 +553,6 @@ export class Core {
 				if (!message.proxyServerSubscriptions)
 					return;
 				settingsLib.current.proxyServerSubscriptions = message.proxyServerSubscriptions;
-				settingsOperationLib.saveProxyServerSubscriptions();
 				settingsOperationLib.saveAllSync();
 
 				// update the timers
@@ -648,7 +641,6 @@ export class Core {
 				};
 
 				if (ruleResult.success) {
-					settingsOperationLib.saveSmartProfiles();
 					settingsOperationLib.saveAllSync();
 
 					// notify the proxy script
@@ -740,7 +732,6 @@ export class Core {
 
 			smartProfile.profileProxyServerId = proxy.id;
 
-			settingsOperationLib.saveSmartProfiles();
 			settingsOperationLib.saveAllSync();
 			settingsOperationLib.updateSmartProfilesRulesProxyServer();
 		}

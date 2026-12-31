@@ -54,6 +54,14 @@ describe('ProxyRules.compileRules', () => {
     expect(result.compiledList[0].compiledRuleType).toBe(CompiledProxyRuleType.Exact);
   });
 
+  it.each([ProxyRuleType.RegexHost, ProxyRuleType.RegexUrl])('should skip only the rule with an invalid regex, type %s', (ruleType) => {
+    const rules = ['(', 'example'].map(ruleRegex => Object.assign(new ProxyRule(), { ruleType, ruleRegex }));
+
+    const result = ProxyRules.compileRules(createMockProfile(), rules);
+
+    expect(result.compiledList.map(rule => rule.regex?.source)).toEqual(['example']);
+  });
+
   it('should skip disabled rules', () => {
     const rule = new ProxyRule();
     rule.enabled = false;

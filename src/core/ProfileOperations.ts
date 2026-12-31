@@ -167,7 +167,7 @@ export class ProfileOperations {
 				if (subscription.proxyRules &&
 					subscription.proxyRules.length > 0) {
 
-					let subRules = ProxyRules.compileRulesSubscription(subscription.proxyRules);
+					let subRules = ProxyRules.compileRulesSubscription(subscription.proxyRules, isReversed);
 					if (subRules) {
 						if (isReversed)
 							whitelistSubscriptionRules = whitelistSubscriptionRules.concat(subRules);
@@ -179,7 +179,7 @@ export class ProfileOperations {
 				if (subscription.whitelistRules &&
 					subscription.whitelistRules.length > 0) {
 
-					let subWhitelistRules = ProxyRules.compileRulesSubscription(subscription.whitelistRules, true);
+					let subWhitelistRules = ProxyRules.compileRulesSubscription(subscription.whitelistRules, !isReversed);
 					if (subWhitelistRules) {
 						if (isReversed)
 							subscriptionRules = subscriptionRules.concat(subWhitelistRules);

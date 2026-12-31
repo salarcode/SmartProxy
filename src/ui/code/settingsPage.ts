@@ -4020,7 +4020,7 @@ export class settingsPage {
 						let blackListCount;
 						let whiteListCount;
 
-						if (editingSubscription.rulesListType == RulesSubscriptionListType.Normal) {
+						if (editingSubscription.rulesListType != RulesSubscriptionListType.Reversed) {
 							blackListCount = importResult.rules.blackList.length;
 							whiteListCount = importResult.rules.whiteList.length;
 						}
@@ -4130,7 +4130,7 @@ export class settingsPage {
 						let blackListCount;
 						let whiteListCount;
 
-						if (subscriptionModel.rulesListType == RulesSubscriptionListType.Normal) {
+						if (subscriptionModel.rulesListType != RulesSubscriptionListType.Reversed) {
 							blackListCount = importResult.rules.blackList.length;
 							whiteListCount = importResult.rules.whiteList.length;
 						}
@@ -4238,7 +4238,7 @@ export class settingsPage {
 								let blackListCount;
 								let whiteListCount;
 
-								if (subscriptionModel.rulesListType == RulesSubscriptionListType.Normal) {
+								if (subscriptionModel.rulesListType != RulesSubscriptionListType.Reversed) {
 									blackListCount = importResult.rules.blackList.length;
 									whiteListCount = importResult.rules.whiteList.length;
 								}

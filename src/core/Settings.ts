@@ -112,7 +112,7 @@ export class Settings {
 	}
 
 	private static onInitializeGetLocalData(data: any) {
-		Debug.log("onInitializeGetLocalData, local data:", JSON.stringify(data));
+		Debug.log("onInitializeGetLocalData, local data:", data);
 
 		data = me.getRestorableSettings(data);
 		// `me.current` is empty at this point, the local data must keep its own subscription proxies
@@ -173,10 +173,10 @@ export class Settings {
 					return;
 				}
 				if (Debug.isEnabled())
-					Debug.log("readWebDavSyncData, sync data: ", JSON.stringify(restoredSettings));
+					Debug.log("readWebDavSyncData, sync data: ", restoredSettings);
 
 				// ---------
-				sop.applySyncSettings(restoredSettings);
+				me.applyInitialSyncSettings(restoredSettings);
 
 				if (me.onInitializedRemoteSync)
 					me.onInitializedRemoteSync();
@@ -194,10 +194,10 @@ export class Settings {
 			let syncedSettings = Utils.decodeSyncData(data);
 
 			if (Debug.isEnabled())
-				Debug.log("onInitializeGetSyncData, sync data: ", JSON.stringify(syncedSettings));
+				Debug.log("onInitializeGetSyncData, sync data: ", syncedSettings);
 
 			// ---------
-			sop.applySyncSettings(syncedSettings);
+			me.applyInitialSyncSettings(syncedSettings);
 		} catch (e) {
 			Debug.error(`settingsOperation.readSyncedSettings> onGetSyncData error: ${e} \r\n`, JSON.stringify(data));
 		}
@@ -206,6 +206,19 @@ export class Settings {
 			me.onInitializedRemoteSync();
 
 		me.raiseInitializeCompletedEvent();
+	}
+
+	/** Applies the synced settings, and keeps a local copy if they are different from the local settings */
+	private static applyInitialSyncSettings(syncedSettings: SettingsConfig) {
+		// not a settings data, the local settings should be kept
+		if (!syncedSettings?.options)
+			return;
+
+		const localSyncHash = me.current.syncHash;
+		sop.applySyncSettings(syncedSettings);
+
+		if (me.current.syncHash != localSyncHash)
+			sop.saveAllLocal(true);
 	}
 
 	private static onInitializeGetSyncError(error: Error) {

@@ -17,7 +17,7 @@ import { UpdateManager } from '../core/UpdateManager';
 import { TabManager } from '../core/TabManager';
 import { TabRequestLogger } from '../core/TabRequestLogger';
 import { ProxyAuthentication } from '../core/ProxyAuthentication';
-import { CommandMessages } from '../core/definitions';
+import { CommandMessages, SmartProfileTypeBuiltinIds } from '../core/definitions';
 
 describe('Core initial data during background startup', () => {
   let core: typeof import('../core/Core').Core;
@@ -123,6 +123,44 @@ describe('Core initial data during background startup', () => {
     expect(listener(CommandMessages.PopupGetInitialData, {}, respond)).toBeUndefined();
     expect(respond).toHaveBeenCalledTimes(1);
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('saves the settings once when a rule is toggled from the popup', () => {
+    const notify = jest.spyOn(ProxyEngine, 'notifyProxyRulesChanged').mockImplementation(() => {});
+    const saveLocal = jest.spyOn(PolyFill, 'storageLocalSet').mockImplementation(() => {});
+    readLocal({ activeProfileId: SmartProfileTypeBuiltinIds.SmartRules });
+    saveLocal.mockClear();
+
+    listener({ command: CommandMessages.PopupToggleProxyForDomain, domain: 'rule.test' }, {}, null);
+
+    expect(JSON.stringify(Settings.current.proxyProfiles)).toContain('rule.test');
+    expect(saveLocal.mock.calls.map(call => call[0])).toEqual([Settings.current]);
+    saveLocal.mockRestore();
+    notify.mockRestore();
+  });
+
+  it('saves the smart profile of the settings page once', () => {
+    const updateConfig = jest.spyOn(ProxyEngine, 'updateBrowsersProxyConfig').mockImplementation(() => {});
+    const saveLocal = jest.spyOn(PolyFill, 'storageLocalSet').mockImplementation(() => {});
+    readLocal({});
+    const smartProfile = { ...Settings.current.proxyProfiles.find(p => p.profileId == SmartProfileTypeBuiltinIds.SmartRules), profileName: 'renamed' };
+    saveLocal.mockClear();
+
+    listener({ command: CommandMessages.SettingsPageSaveSmartProfile, smartProfile }, {}, null);
+
+    expect(saveLocal).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(saveLocal.mock.calls[0][0])).toContain('renamed');
+    saveLocal.mockRestore();
+    updateConfig.mockRestore();
+  });
+
+  it('loads the empty subscriptions before starting the refresh timers', () => {
+    // otherwise the overdue ones are downloaded twice
+    readLocal({});
+    const lastCall = (name: string) => ((SubscriptionUpdater as any)[name] as jest.Mock).mock.invocationCallOrder.at(-1);
+
+    expect(lastCall('reloadEmptyServerSubscriptions')).toBeLessThan(lastCall('setServerSubscriptionsRefreshTimers'));
+    expect(lastCall('reloadEmptyRulesSubscriptions')).toBeLessThan(lastCall('setRulesSubscriptionsRefreshTimers'));
   });
 
   it('Settings.whenLocalLoaded defers until local load, then runs immediately', async () => {

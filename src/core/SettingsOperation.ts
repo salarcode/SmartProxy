@@ -37,8 +37,14 @@ export class SettingsOperation {
 	public static getStrippedSyncableSettings(settings: SettingsConfig): SettingsConfig {
 		/** Returns a copy of settings with only syncable settings. */
 
-		// deep clone required
-		let settingsCopy: SettingsConfig = JSON.parse(JSON.stringify(settings));
+		// deep clone required, the content of subscriptions is dropped before cloning because it can be very large
+		let settingsCopy: SettingsConfig = JSON.parse(JSON.stringify(settings, (key, value) => {
+			if (key == 'rulesSubscriptions' && Array.isArray(value))
+				return value.map(sub => ({ ...sub, proxyRules: [], whitelistRules: [] }));
+			if (key == 'proxyServerSubscriptions' && Array.isArray(value))
+				return value.map(sub => ({ ...sub, proxies: [] }));
+			return value;
+		}));
 
 		settingsCopy.syncLastError = '';
 		settingsCopy.syncErrorCount = 0;
@@ -47,21 +53,6 @@ export class SettingsOperation {
 		settingsCopy.options.syncWebDavBackupFilename = '';
 		settingsCopy.options.syncWebDavServerUser = '';
 		settingsCopy.options.syncWebDavServerPassword = '';
-
-		if (settingsCopy.proxyProfiles && settingsCopy.proxyProfiles.length) {
-			for (const profile of settingsCopy.proxyProfiles) {
-				if (profile.rulesSubscriptions && profile.rulesSubscriptions.length) {
-					for (const subscription of profile.rulesSubscriptions) {
-						subscription.proxyRules = [];
-						subscription.whitelistRules = [];
-					}
-				}
-			}
-		}
-		if (settingsCopy.proxyServerSubscriptions && settingsCopy.proxyServerSubscriptions.length)
-			for (const subscription of settingsCopy.proxyServerSubscriptions) {
-				subscription.proxies = []
-			}
 
 		return settingsCopy;
 	}
@@ -83,7 +74,7 @@ export class SettingsOperation {
 						if (!srcProfile)
 							continue;
 
-						let srcSubscription = srcProfile.rulesSubscriptions.find(x => x.id == destSubscription.id);
+						let srcSubscription = srcProfile.rulesSubscriptions.find(x => x.id == destSubscription.id && x.url == destSubscription.url);
 						if (!srcSubscription)
 							continue;
 
@@ -96,6 +87,9 @@ export class SettingsOperation {
 							destSubscription.whitelistRules = srcSubscription.whitelistRules;
 						else
 							destSubscription.whitelistRules = destSubscription.whitelistRules || [];
+
+						// the refresh only saves in local, so the synced date of the last try can be old
+						destSubscription.stats = srcSubscription.stats ?? destSubscription.stats;
 					}
 				}
 			}
@@ -120,6 +114,8 @@ export class SettingsOperation {
 					destSubscription.proxies = srcSubscription.proxies;
 				else
 					destSubscription.proxies ||= [];
+
+				destSubscription.stats = srcSubscription.stats ?? destSubscription.stats;
 			}
 	}
 
@@ -484,9 +480,14 @@ export class SettingsOperation {
 	}
 
 	private static clearSyncError() {
-		Settings.current.syncLastError = null;
-		Settings.current.syncErrorCount = 0;
-		Settings.current.syncAutoDisabled = false;
+		const current = Settings.current;
+		if (!current.syncLastError && !current.syncErrorCount && !current.syncAutoDisabled)
+			// nothing to clear, saving writes all of the settings
+			return;
+
+		current.syncLastError = null;
+		current.syncErrorCount = 0;
+		current.syncAutoDisabled = false;
 		me.saveAllLocal(true);
 	}
 
@@ -506,24 +507,20 @@ export class SettingsOperation {
 
 	public static saveAllSync(saveToSyncServer: boolean = true) {
 
-		Settings.current.syncHash = Utils.getNewUniqueIdString();
+		const current = Settings.current;
+		current.syncHash = Utils.getNewUniqueIdString();
+
+		// Only clear error if sync was disabled by user, not auto-disabled
+		if (saveToSyncServer && !current.options.syncSettings && !current.syncAutoDisabled) {
+			current.syncLastError = null;
+			current.syncErrorCount = 0;
+		}
 		// before anything save everything in local
 		me.saveAllLocal(true);
 
-		if (!saveToSyncServer)
+		if (!saveToSyncServer || !current.options.syncSettings)
 			return;
 
-		if (!Settings.current.options.syncSettings) {
-			// Only clear error if sync was disabled by user, not auto-disabled
-			if (!Settings.current.syncAutoDisabled) {
-				Settings.current.syncLastError = null;
-				Settings.current.syncErrorCount = 0;
-			}
-			me.saveAllLocal(true);
-			return;
-		}
-
-		const current = Settings.current;
 		var strippedSettings = me.getStrippedSyncableSettings(current);
 
 		if (current.options.syncWebDavServerEnabled && current.options.syncWebDavServerUrl) {
@@ -699,10 +696,10 @@ export class SettingsOperation {
 			});
 	}
 	private static reloadSubscriptionsAfterSyncMerge() {
-		subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
 		subscriptionUpdaterLib.reloadEmptyServerSubscriptions();
-		subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
+		subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
 		subscriptionUpdaterLib.reloadEmptyRulesSubscriptions();
+		subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
 		subscriptionUpdaterLib.updateProxyServerSubscriptionsCountryCode();
 	}
 	private static mergeProxyServers(targetSettings: SettingsConfig, sourceSettings: SettingsConfig) {
@@ -948,6 +945,13 @@ export class SettingsOperation {
 			});
 	}
 	public static saveUpdateInfo(updateInfo: UpdateInfo) {
+		const current = Settings.current.updateInfo;
+		// Saving writes all of the settings, so it is skipped when nothing is changed.
+		// `version` is null when there is no update, so it also covers `updateIsAvailable`.
+		// `downloadPage` can be corrected later for the same version.
+		if (current?.version == updateInfo.version && current?.downloadPage == updateInfo.downloadPage)
+			return;
+
 		Settings.current.updateInfo = updateInfo;
 		me.saveAllSync();
 	}
@@ -1049,11 +1053,11 @@ export class SettingsOperation {
 
 		proxyEngineLib.updateBrowsersProxyConfig();
 
-		// update the timers, and reload because backups don't include the content of the subscriptions
-		subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
+		// reload because backups don't include the content of the subscriptions, then update the timers
 		subscriptionUpdaterLib.reloadEmptyServerSubscriptions();
-		subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
+		subscriptionUpdaterLib.setServerSubscriptionsRefreshTimers();
 		subscriptionUpdaterLib.reloadEmptyRulesSubscriptions();
+		subscriptionUpdaterLib.setRulesSubscriptionsRefreshTimers();
 
 		return { success: true, message: api.i18n.getMessage("settingsRestoreSettingsSuccess") }
 	}
@@ -1528,6 +1532,15 @@ export class SettingsOperation {
 				username,
 				password,
 				(restoredSettings: SettingsConfig) => {
+					if (!restoredSettings?.options) {
+						// not a settings data, applying it resets everything to defaults
+						resolve({
+							success: false,
+							message: "Invalid data received from WebDav server."
+						});
+						return;
+					}
+
 					// Apply restored settings while preserving sync options
 					// Note: applySyncSettings internally calls Settings.updateActiveSettings()
 					me.applySyncSettings(restoredSettings);
@@ -1537,6 +1550,9 @@ export class SettingsOperation {
 
 					// Update proxy rules/config
 					proxyEngineLib.updateBrowsersProxyConfig();
+
+					// the restored subscriptions which are not in this device are empty
+					me.reloadSubscriptionsAfterSyncMerge();
 
 					resolve({
 						success: true

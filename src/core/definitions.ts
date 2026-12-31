@@ -93,16 +93,17 @@ export enum CompiledProxyRuleType {
 	/** Matches domain and path */
 	SearchDomainAndPath,
 	/** Matches domain and its subdomains including path in the end of each */
-	SearchDomainSubdomainAndPath
+	SearchDomainSubdomainAndPath,
+	/** Same as `SearchDomainSubdomain` for many domains, only created when the subscription rules are compiled */
+	SearchDomainSubdomainList
 
 	/*
-	Note on how popular these rules are on a subscription
+	Note on how popular these rules are on a subscription (GFWList, 2026-12-26)
 	{
-		"1": 31,   // RegexUrl
-		"3": 394,  // SearchUrl
-		"5": 3326, // SearchDomainSubdomain
-		"6": 1074, // SearchDomainAndPath
-		"7": 2363  // SearchDomainSubdomainAndPath
+		"1": 16,   // RegexUrl
+		"3": 270,  // SearchUrl
+		"4": 2,    // SearchDomain
+		"5": 4227  // SearchDomainSubdomain, compiled to a SearchDomainSubdomainList
 	}
 	*/
 }
@@ -1007,6 +1008,8 @@ export class CompiledProxyRule {
 	public compiledRuleSource: CompiledProxyRuleSource;
 	public regex?: RegExp;
 	public search?: string;
+	/** Only for `SearchDomainSubdomainList` */
+	public domainList?: Set<string>;
 
 	public hostName: string;
 
@@ -1281,6 +1284,7 @@ export class ProxyRulesSubscription implements IExternalRulesConfig {
 	public stats: SubscriptionStats;
 
 	CopyFrom(source: any) {
+		if (source['id']) this.id = source['id'];
 		if (source['name'] != null) this.name = source['name'] || '';
 		if (source['url'] != null) this.url = source['url'] || '';
 		if (source['enabled'] != null) this.enabled = source['enabled'] == true ? true : false;
