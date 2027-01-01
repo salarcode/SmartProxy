@@ -108,15 +108,20 @@ export class TabManager {
 		let keepExistingUrl = Utils.shouldPreserveTrackedUrl(tabData.url, incomingUrl);
 		let effectiveUrl = keepExistingUrl ? tabData.url : incomingUrl;
 
-		if (effectiveUrl && tabData.proxifiedParentDocumentUrl != effectiveUrl) {
-			// resettings the state
-			tabData.resetTabState();
+		// a new tab is not known to be incognito in its first navigation
+		let incognitoChanged = tabData.incognito != !!tabInfo.incognito;
+		tabData.incognito = !!tabInfo.incognito;
+		let urlChanged = tabData.proxifiedParentDocumentUrl != effectiveUrl;
+
+		if (effectiveUrl && (urlChanged || incognitoChanged)) {
+			if (urlChanged)
+				// resettings the state
+				tabData.resetTabState();
 
 			// apply `proxified` value
 			TabManager.setRuleForProxyPerOrigin(tabData, effectiveUrl);
 		}
 		tabData.updated = new Date();
-		tabData.incognito = tabInfo.incognito;
 		tabData.index = tabInfo.index;
 		if (effectiveUrl) {
 			tabData.url = effectiveUrl;
@@ -167,7 +172,7 @@ export class TabManager {
 		let settingsActive = Settings.active;
 		if (!settingsActive)
 			return;
-		let activeSmartProfile = settingsActive.activeProfile;
+		let activeSmartProfile = (tabData.incognito && settingsActive.activeIncognitoProfile) || settingsActive.activeProfile;
 
 		// use the same rule order as the proxy engine, so the tab gets the same result as its main request
 		let testResult = activeSmartProfile.profileType == SmartProfileType.AlwaysEnabledBypassRules
@@ -180,6 +185,8 @@ export class TabManager {
 			// set `tabData.proxified = true` 
 			TabManager.setTabDataProxied(tabData, newRequestUrl, matchedRule);
 		}
+		else
+			tabData.proxified = TabProxyStatus.None;
 	}
 
 	private static updateActiveTab() {
@@ -277,6 +284,10 @@ export class TabManager {
 		// only if url of the page is changed
 
 		let tabData = TabManager.tabs[tabId];
+		if (tabData && tabData.incognito != !!tabInfo.incognito)
+			// the tabs which are opened in background are only known from here
+			TabManager.updateTabData(tabData, tabInfo);
+
 		let shouldResetHard = false;
 		let shouldResetSoft = false;
 

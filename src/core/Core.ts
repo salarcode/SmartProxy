@@ -402,8 +402,8 @@ export class Core {
 					settingsLib.current.syncLastError = null;
 					settingsOperationLib.performInitialSyncMerge(
 						() => {
-							// update proxy rules
-							proxyEngineLib.updateBrowsersProxyConfig();
+							// update proxy rules, the incognito profile can be changed
+							proxyEngineLib.notifyProxyRulesChanged();
 
 							if (sendResponse) {
 								sendResponse({
@@ -435,8 +435,8 @@ export class Core {
 
 				settingsOperationLib.saveAllSync();
 
-				// update proxy rules
-				proxyEngineLib.updateBrowsersProxyConfig();
+				// update proxy rules, the incognito profile can be changed
+				proxyEngineLib.notifyProxyRulesChanged();
 
 				if (sendResponse) {
 					sendResponse({

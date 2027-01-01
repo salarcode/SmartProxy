@@ -689,6 +689,8 @@ export class Settings {
 				const incognitoProfile = ProfileOperations.findSmartProfileById(settings.options.activeIncognitoProfileId, settings.proxyProfiles);
 				if (incognitoProfile) {
 					activeIncognitoProfile = ProfileOperations.compileSmartProfile(incognitoProfile);
+					// `currentProxyServer` can be the server of the active profile, which is not the default one
+					activeIncognitoProfile.profileProxyServer ??= SettingsOperation.findProxyServerById(settings.defaultProxyServerId);
 				}
 			}
 		}

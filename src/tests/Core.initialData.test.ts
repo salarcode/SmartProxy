@@ -154,6 +154,21 @@ describe('Core initial data during background startup', () => {
     updateConfig.mockRestore();
   });
 
+  it('applies the private browsing profile when the options are saved', () => {
+    const updateConfig = jest.spyOn(ProxyEngine, 'updateBrowsersProxyConfig').mockImplementation(() => {});
+    const saveLocal = jest.spyOn(PolyFill, 'storageLocalSet').mockImplementation(() => {});
+    readLocal({});
+    expect(Settings.active.activeIncognitoProfile).toBeNull();
+
+    const options = { ...Settings.current.options, activeIncognitoProfileId: SmartProfileTypeBuiltinIds.SmartRules };
+    listener({ command: CommandMessages.SettingsPageSaveOptions, options }, {}, null);
+
+    expect(Settings.active.activeIncognitoProfile?.profileId).toBe(SmartProfileTypeBuiltinIds.SmartRules);
+    expect(updateConfig).toHaveBeenCalled();
+    saveLocal.mockRestore();
+    updateConfig.mockRestore();
+  });
+
   it('loads the empty subscriptions before starting the refresh timers', () => {
     // otherwise the overdue ones are downloaded twice
     readLocal({});

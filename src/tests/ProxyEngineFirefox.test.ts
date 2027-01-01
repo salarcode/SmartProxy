@@ -1,6 +1,7 @@
-import { ProxyRule, ProxyRuleType, ProxyServer, SettingsConfig, SmartProfile, SmartProfileType, getBuiltinSmartProfiles } from '../core/definitions';
+import { ProxyRule, ProxyRuleType, ProxyServer, SettingsConfig, SmartProfile, SmartProfileType, TabProxyStatus, getBuiltinSmartProfiles } from '../core/definitions';
 import { ProxyEngineFirefox } from '../core/ProxyEngineFirefox';
 import { Settings } from '../core/Settings';
+import { TabManager } from '../core/TabManager';
 import { environment } from '../lib/environment';
 
 const engine = ProxyEngineFirefox as any;
@@ -78,5 +79,98 @@ describe('ProxyEngineFirefox private browsing profile', () => {
 
     expect(proxyFor('https://blocked.test/', true)).toMatchObject({ host: 'private.proxy.test' });
     expect(proxyFor('https://blocked.test/', false)).toMatchObject({ host: 'default.proxy.test' });
+  });
+
+  it('uses the default proxy server when the private profile has no server, not the one of the active profile', () => {
+    useProfiles(SmartProfileType.AlwaysEnabledBypassRules, SmartProfileType.SmartRules, settings => {
+      findProfile(settings, SmartProfileType.SmartRules).proxyRules = [rule('blocked.test')];
+      findProfile(settings, SmartProfileType.AlwaysEnabledBypassRules).profileProxyServerId = 'private';
+    });
+
+    expect(proxyFor('https://blocked.test/', true)).toMatchObject({ host: 'default.proxy.test' });
+    expect(proxyFor('https://blocked.test/', false)).toMatchObject({ host: 'private.proxy.test' });
+  });
+});
+
+describe('ProxyEngineFirefox requests of a page in private browsing', () => {
+  const pageUrl = 'https://page.test/';
+  const tabId = 7;
+  const tabs = TabManager as any;
+
+  beforeEach(() => {
+    jest.replaceProperty(environment, 'chrome', false);
+    tabs.tabs = {};
+  });
+  afterEach(() => {
+    tabs.tabs = {};
+    tabs.currentTab = null;
+  });
+
+  const request = (url: string, incognito: boolean, documentUrl?: string) =>
+    engine.handleProxyRequest({ url, incognito, tabId, documentUrl, type: documentUrl ? 'script' : 'main_frame', method: 'GET' });
+  const updateTab = (incognito: boolean) => TabManager.updateTabData(null, { id: tabId, index: 0, url: pageUrl, incognito });
+  const navigate = (url = pageUrl) => tabs.handleNavigationStarted({ tabId, frameId: 0, url });
+  const notifyTab = (incognito: boolean, url: string, changes: any) => tabs.handleTabUpdated(tabId, changes, { id: tabId, index: 0, url, incognito });
+
+  it.each([true, false])('keep the status of a new tab, which is used for the icon, proxyPerOrigin=%s', (proxyPerOrigin) => {
+    useProfiles(SmartProfileType.Direct, SmartProfileType.SmartRules, settings => {
+      settings.options.proxyPerOrigin = proxyPerOrigin;
+      findProfile(settings, SmartProfileType.SmartRules).proxyRules = [rule('page.test')];
+    });
+
+    navigate();
+    request(pageUrl, true);
+    updateTab(true);
+
+    expect(TabManager.getTab(tabId)).toMatchObject({ incognito: true, proxified: TabProxyStatus.Proxified, status: { statsHasProxifiedRequest: true } });
+  });
+
+  /** Each one opens the page in a different way */
+  const opens: [string, (incognito: boolean) => void][] = [
+    ['a known tab', incognito => { updateTab(incognito); navigate(); request(pageUrl, incognito); updateTab(incognito); }],
+    ['a new tab', incognito => { navigate(); request(pageUrl, incognito); updateTab(incognito); }],
+    ['a new tab without a request for the page', incognito => { navigate(); updateTab(incognito); }],
+    ['a background tab which is redirected', incognito => {
+      // `updateTabData` is only called for the active tab
+      navigate('http://page.test/');
+      notifyTab(incognito, 'about:blank', { status: 'loading' });
+      request('http://page.test/', incognito);
+      request(pageUrl, incognito);
+      notifyTab(incognito, pageUrl, { url: pageUrl, status: 'loading' });
+    }]
+  ];
+
+  describe.each(opens)('%s', (_name, open) => {
+    it('do not follow the proxy rule of the active profile', () => {
+      useProfiles(SmartProfileType.SmartRules, SmartProfileType.SmartRules, settings => {
+        const other = findProfile({ proxyProfiles: getBuiltinSmartProfiles() } as SettingsConfig, SmartProfileType.SmartRules);
+        other.profileId = 'private-rules';
+        other.proxyRules = [rule('other.test')];
+        settings.proxyProfiles.push(other);
+        settings.options.activeIncognitoProfileId = other.profileId;
+        findProfile(settings, SmartProfileType.SmartRules).proxyRules = [rule('page.test')];
+      });
+
+      open(true);
+      expect(request('https://cdn.test/a.js', true, pageUrl)).toEqual({ type: 'direct' });
+
+      tabs.tabs = {};
+      open(false);
+      expect(request('https://cdn.test/a.js', false, pageUrl)).toMatchObject({ host: 'default.proxy.test' });
+    });
+
+    it('do not follow the bypass rule of the active profile', () => {
+      useProfiles(SmartProfileType.SmartRules, SmartProfileType.AlwaysEnabledBypassRules, settings => {
+        settings.options.bypassPerOrigin = true;
+        findProfile(settings, SmartProfileType.SmartRules).proxyRules = [rule('page.test', true), rule('cdn.test')];
+      });
+
+      open(true);
+      expect(request('https://cdn.test/a.js', true, pageUrl)).toMatchObject({ host: 'default.proxy.test' });
+
+      tabs.tabs = {};
+      open(false);
+      expect(request('https://cdn.test/a.js', false, pageUrl)).toEqual({ type: 'direct' });
+    });
   });
 });
